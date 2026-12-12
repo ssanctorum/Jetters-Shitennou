@@ -30,7 +30,52 @@ def load(fn, sgn, upd, D, A, addr):
 def store(fn, upd, S, A, addr):
     return '{ uint32_t ea = %s; %s(ea, c.r[%d]);%s }' % (addr, fn, S, ' c.r[%d] = ea;' % A if upd else '')
 
+FLD = {48: ('ldfs', 0), 49: ('ldfs', 1), 50: ('ldfd', 0), 51: ('ldfd', 1)}
+FST = {52: ('stfs', 0), 53: ('stfs', 1), 54: ('stfd', 0), 55: ('stfd', 1)}
+FLDX = {535: ('ldfs', 0), 567: ('ldfs', 1), 599: ('ldfd', 0), 631: ('ldfd', 1)}
+FSTX = {663: ('stfs', 0), 695: ('stfs', 1), 727: ('stfd', 0), 759: ('stfd', 1)}
+def genfp(w):
+    """FP escalar (Chat 2d). None se a palavra nao e FP escalar suportada."""
+    op = w >> 26; D = (w >> 21) & 31; A = (w >> 16) & 31; B = (w >> 11) & 31; C = (w >> 6) & 31
+    rc = w & 1; x5 = (w >> 1) & 31; xo = (w >> 1) & 0x3ff; crf = (w >> 23) & 7
+    f = lambda i: 'c.f[%d]' % i; cr1 = ' crf_set(c, 1, (c.fpscr >> 28) & 0xf);' if rc else ''
+    ra = 'c.r[%d]' % A; rb = 'c.r[%d]' % B; simm = sx(w, 16)
+    ea_d = ('(%s + %s)' % (ra, H(simm))) if A else H(simm); ea_x = ('(%s + %s)' % (ra, rb)) if A else rb
+    def mem(fn, upd, reg, ea):
+        if upd and A == 0: return None
+        return '{ uint32_t ea = %s; %s(c, %d, ea);%s }' % (ea, fn, reg, ' c.r[%d] = ea;' % A if upd else '')
+    if op in FLD: return mem(*FLD[op], D, ea_d)
+    if op in FST: return mem(*FST[op], D, ea_d)
+    if op == 31:
+        if xo in FLDX: return mem(*FLDX[xo], D, ea_x)
+        if xo in FSTX: return mem(*FSTX[xo], D, ea_x)
+        if xo == 983: return '{ uint32_t ea = %s; wr32(ea, (uint32_t)%s); }' % (ea_x, f(D))
+        return None
+    if op not in (59, 63): return None
+    s = 'true' if op == 59 else 'false'
+    two = {18: 'fdiv_(%s, %s, %s)' % (f(A), f(B), s), 20: 'fsub_(%s, %s, %s)' % (f(A), f(B), s), 21: 'fadd_(%s, %s, %s)' % (f(A), f(B), s),
+           25: 'fmul_(%s, %s, %s)' % (f(A), f(C), s)}
+    fm = {28: ('false', 'true'), 29: ('false', 'false'), 30: ('true', 'true'), 31: ('true', 'false')}
+    e = None
+    if x5 in two: e = two[x5]
+    elif x5 in fm: e = 'fma_(%s, %s, %s, %s, %s, %s)' % (f(A), f(C), f(B), fm[x5][0], fm[x5][1], s)
+    elif x5 == 24 and op == 59: e = 'fres_(%s)' % f(B)
+    elif op == 63 and x5 == 26: e = 'frsqrte_(%s)' % f(B)
+    elif op == 63 and x5 == 23: e = 'fsel_(%s, %s, %s)' % (f(A), f(B), f(C))
+    if e: return '%s = %s;%s' % (f(D), e, cr1)
+    if op == 59: return None
+    if xo in (0, 32): return 'fcmp_(c, %d, %s, %s);' % (crf, f(A), f(B))
+    e = {12: 'rsp_(%s)' % f(B), 14: 'fctiw_(%s, false)' % f(B), 15: 'fctiw_(%s, true)' % f(B), 40: '%s ^ F_SIGN' % f(B), 72: f(B),
+         136: '%s | F_SIGN' % f(B), 264: '%s & ~F_SIGN' % f(B), 583: '0xfff8000000000000ull | c.fpscr'}.get(xo)
+    if e: return '%s = %s;%s' % (f(D), e, cr1)
+    if xo == 711: return 'mtfsf_(c, %d, (uint32_t)%s);%s' % ((w >> 17) & 0xff, f(B), cr1)
+    if xo == 134: return 'mtfsf_(c, %d, %s);%s' % (0x80 >> crf, H((w >> 12 & 0xf) << (28 - 4 * crf)), cr1)
+    if xo in (70, 38): return 'mtfsb_(c, %d, %d);%s' % (D, xo == 38, cr1)
+    return None
+
 def gen(w, pc, lab):
+    r = genfp(w)
+    if r is not None: return r
     op = w >> 26; D = (w >> 21) & 31; A = (w >> 16) & 31; B = (w >> 11) & 31
     rc = w & 1; oe = (w >> 10) & 1; simm = sx(w, 16); uimm = w & 0xffff; xo = (w >> 1) & 0x3ff; x9 = (w >> 1) & 0x1ff
     ra = 'c.r[%d]' % A; rb = 'c.r[%d]' % B; rd = 'c.r[%d]' % D

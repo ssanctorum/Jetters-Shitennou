@@ -97,3 +97,21 @@ Nao verificado: o unicorn e QEMU generico, nao Gekko real (diferencas esperadas 
 
 ## Decisao
 Base JP DEFINITIVA (decisao do usuario). Codigo total da JP medido (item 9): ~3,4 MB, igual ao da US. Chats 2 e 3 sao o gargalo, como previsto.
+
+
+## Chat 2d-i - gerador de C++ para FP escalar (2026-12-11)
+Feito: lfs/lfd/stfs/stfd (+u, +x), stfiwx, fadd/fsub/fmul/fdiv (+s), fmadd/fmsub/fnmadd/fnmsub (+s), fsel, fres, frsqrte, fcmpu/fcmpo, frsp, fctiw/fctiwz,
+fneg/fabs/fnabs/fmr, mffs, mtfsf, mtfsfi, mtfsb0/1; Rc=1 (CR1). Runtime em src/runtime/cpu.h (Cpu ganhou f[32], p[32] = ps1, fpscr; compilar com -frounding-math -ffp-contract=off).
+Teste: tools/test_gerar_fp.py, 10.052 casos por semente (inclui +-0, inf, NaN/sNaN, denormais, limites de single/int32, RN 0..3) contra o unicorn; 13 sementes, 0 falhas. tools/test_gerar_cpp.py (inteiros) segue verde (5.136 casos).
+Achados do teste (o oraculo e o QEMU):
+- stfs NAO arredonda: o hardware trunca por bits (expoente fora de faixa da a volta, sNaN de payload baixo vira inf, underflow total vira +-0). Igual a helper_tosingle do QEMU e ao ConvertToSingle do Dolphin.
+- fnmadd/fnmsub: o negado entra ANTES de arredondar (conta em RN direcionado); zero exato tem sinal oposto ao do calculo sem negar; zero por underflow nao.
+- fres com NaN: o payload e truncado para o tamanho de single.
+Nao verificado / divergencias conhecidas:
+- O unicorn e QEMU generico, nao Gekko real; nada foi conferido em hardware.
+- fctiw/fctiwz com overflow POSITIVO: o QEMU devolve 0x80000000; o gerador devolve 0x7fffffff (arquitetura/Dolphin). Teste aceita so esse caso. Bits altos de fctiw/mffs sao indefinidos (usado 0xfff80000).
+- fres/frsqrte: o hardware usa estimativa de tabela (~12 bits); aqui sai o valor exato (igual ao QEMU), entao NAO bate bit a bit com o hardware. O teste so prova que bate com o QEMU.
+- FPSCR: so RN e FPCC (fcmp*) e o que mtfsf/mtfsb escrevem; flags de excecao (FX/OX/UX/ZX/XX/VX*) NAO sao atualizadas pela aritmetica, logo CR1 com Rc=1 so reflete o que o guest escreveu. O teste mascara CR1 nos casos Rc=1 em que o QEMU levanta excecao (2.447 casos por semente, medido).
+- fmuls/fmadds: o multiplicador do Gekko arredonda frC a 25 bits (visto no Dolphin); NAO implementado. fmadds faz fma em double e depois float (arredondamento duplo raro).
+- Prioridade de NaN entre operandos (A, B, C) bate com o QEMU; nao conferida em hardware. lfs duplica o valor em ps1 (segue o 750CL/Dolphin; nao testavel no unicorn).
+- Nao traduzidos: mcrfs, fsqrt (nao existe no Gekko), paired singles (op 4, psq_*; Chat 2d-ii, precisa de modelo de referencia proprio porque o unicorn nao tem ps_*), dcbz_l.

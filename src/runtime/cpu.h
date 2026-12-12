@@ -1,7 +1,11 @@
-// Estado da CPU (Gekko, so inteiros) e helpers usados pelo codigo gerado por tools/gerar_cpp.py.
+// Estado da CPU (Gekko: inteiros + FP escalar) e helpers usados pelo codigo gerado por tools/gerar_cpp.py.
 #pragma once
 #include <cstdint>
-struct Cpu { uint32_t r[32], cr, lr, ctr, xer; };
+#include <cstring>
+#include <cmath>
+#include <cfenv>
+// f[i] = ps0 (bits de double), p[i] = ps1 (so usado pelos paired singles, Chat 2d-ii). Compilar com -frounding-math -ffp-contract=off.
+struct Cpu { uint32_t r[32], cr, lr, ctr, xer; uint64_t f[32], p[32]; uint32_t fpscr; };
 extern uint8_t* g_mem;                       // RAM; shortcut: sem MMIO/cache, espelho por mascara de 32 MB, trocar no Chat 3
 void call_indirect(Cpu& c, uint32_t addr);   // despacho por endereco (bctr/bctrl/bclrl, bla): definido no runtime (Chat 3)
 [[noreturn]] void unsupported(Cpu& c, uint32_t word);  // instrucao ainda sem traducao
@@ -58,3 +62,67 @@ inline bool cond(Cpu& c, int bo, int bi) {
   bool cnd_ok = (bo & 16) || (crb(c, bi) == (uint32_t)((bo >> 3) & 1));
   return ctr_ok && cnd_ok;
 }
+
+// ---- FP escalar (Chat 2d) ----
+// shortcut: FPSCR guarda so o que o guest escreve (RN, FPCC de fcmp*) mais bits de mtfsf/mtfsb*; as flags de excecao (FX/OX/UX/ZX/XX/VX*)
+// NAO sao atualizadas pela aritmetica, entao CR1 (Rc=1) so reflete o que o guest pos la. Upgrade: quando o jogo ler FPSCR/CR1 de FP.
+constexpr uint64_t F_SIGN = 0x8000000000000000ull, F_QNAN = 0x7ff8000000000000ull, F_QBIT = 0x0008000000000000ull;
+inline double D_(uint64_t u) { double d; memcpy(&d, &u, 8); return d; }
+inline uint64_t U_(double d) { uint64_t u; memcpy(&u, &d, 8); return u; }
+inline bool isnan_(uint64_t u) { return (u & ~F_SIGN) > 0x7ff0000000000000ull; }
+inline void fp_rn(Cpu& c) { static const int m[4] = {FE_TONEAREST, FE_TOWARDZERO, FE_UPWARD, FE_DOWNWARD}; fesetround(m[c.fpscr & 3]); }
+inline uint64_t s2d_(uint32_t s) {  // single -> double exato; NaN mantem o payload (sem quietizar)
+  if (((s >> 23) & 0xff) == 0xff) return (uint64_t)(s >> 31) << 63 | 0x7ff0000000000000ull | (uint64_t)(s & 0x7fffff) << 29;
+  float f; memcpy(&f, &s, 4); return U_((double)f);
+}
+// stfs: o hardware TRUNCA por bits (sem arredondar; expoente fora de faixa dá a volta; sNaN de payload baixo vira inf). Igual ao QEMU (helper_tosingle) e ao Dolphin; nao conferido em hardware aqui
+inline uint32_t d2s_(uint64_t x) {
+  uint32_t exp = (uint32_t)(x >> 52) & 0x7ff;
+  if (exp > 896 || (x & ~F_SIGN) == 0) return ((uint32_t)(x >> 32) & 0xc0000000u) | ((uint32_t)(x >> 29) & 0x3fffffffu);
+  if (exp >= 874) { uint32_t t = 0x80000000u | (uint32_t)((x & 0xfffffffffffffull) >> 21); t >>= (905 - exp); return t | ((uint32_t)(x >> 32) & 0x80000000u); }  // denormal de single
+  return (uint32_t)(x >> 32) & 0x80000000u;  // underflow total: +-0
+}
+inline void ldfs(Cpu& c, int d, uint32_t ea) { c.f[d] = c.p[d] = s2d_(rd32(ea)); }  // INCERTO: duplicar em ps1 segue o 750CL/Dolphin, nao conferido
+inline void ldfd(Cpu& c, int d, uint32_t ea) { c.f[d] = (uint64_t)rd32(ea) << 32 | rd32(ea + 4); }
+inline void stfs(Cpu& c, int s, uint32_t ea) { wr32(ea, d2s_(c.f[s])); }
+inline void stfd(Cpu& c, int s, uint32_t ea) { wr32(ea, (uint32_t)(c.f[s] >> 32)); wr32(ea + 4, (uint32_t)c.f[s]); }
+inline uint64_t rsp_(uint64_t a) { return U_((double)(float)D_(a)); }
+// prioridade de NaN: primeiro operando NaN vence, quietizado (ordem conferida so contra o QEMU)
+inline bool pick_(uint64_t& o, uint64_t a, uint64_t b, uint64_t c3 = 0) {
+  if (isnan_(a)) o = a | F_QBIT; else if (isnan_(b)) o = b | F_QBIT; else if (isnan_(c3)) o = c3 | F_QBIT; else return false;
+  return true;
+}
+inline uint64_t fin_(double r, bool s) { if (s) r = (double)(float)r; uint64_t u = U_(r); return isnan_(u) ? F_QNAN : u; }
+inline uint64_t fadd_(uint64_t a, uint64_t b, bool s) { uint64_t o; if (pick_(o, a, b)) return s ? rsp_(o) : o; return fin_(D_(a) + D_(b), s); }
+inline uint64_t fsub_(uint64_t a, uint64_t b, bool s) { uint64_t o; if (pick_(o, a, b)) return s ? rsp_(o) : o; return fin_(D_(a) - D_(b), s); }
+inline uint64_t fmul_(uint64_t a, uint64_t c3, bool s) { uint64_t o; if (pick_(o, a, c3)) return s ? rsp_(o) : o; return fin_(D_(a) * D_(c3), s); }  // shortcut: sem o arredondamento de 25 bits do multiplicador de fmuls
+inline uint64_t fdiv_(uint64_t a, uint64_t b, bool s) { uint64_t o; if (pick_(o, a, b)) return s ? rsp_(o) : o; return fin_(D_(a) / D_(b), s); }
+// a*c +- b, com negacao opcional do resultado (nmadd/nmsub); shortcut: fma em double e depois float = arredondamento duplo raro em fmadds
+inline uint64_t fma_(uint64_t a, uint64_t c3, uint64_t b, bool neg, bool sub, bool s) {
+  uint64_t o; if (pick_(o, a, b, c3)) return s ? rsp_(o) : o;
+  double x = D_(a), y = sub ? -D_(b) : D_(b), r;
+  if (neg) {  // negar ANTES de arredondar (conta nos modos RN direcionados); resultado zero: o sinal e a negacao do zero do calculo sem negar
+    feclearexcept(FE_INEXACT); r = std::fma(-x, D_(c3), -y);
+    if (r == 0 && !fetestexcept(FE_INEXACT)) r = -std::fma(x, D_(c3), y);  // so zero EXATO; zero por underflow mantem o sinal do calculo negado
+  } else r = std::fma(x, D_(c3), y);
+  return fin_(r, s);
+}
+inline uint64_t fsel_(uint64_t a, uint64_t b, uint64_t c3) { return D_(a) >= 0.0 ? c3 : b; }
+// INCERTO: fres/frsqrte do hardware sao estimativas de tabela (~12 bits); aqui sai o valor exato (igual ao QEMU), o que o jogo costuma refinar com Newton
+inline uint64_t fres_(uint64_t a) { if (isnan_(a)) return rsp_(a | F_QBIT); return fin_(1.0 / D_(a), true); }
+inline uint64_t frsqrte_(uint64_t a) { if (isnan_(a)) return a | F_QBIT; double x = D_(a); if (x < 0) return F_QNAN; return fin_(1.0 / std::sqrt(x), false); }
+inline void fcmp_(Cpu& c, int f, uint64_t a, uint64_t b) {
+  double x = D_(a), y = D_(b); uint32_t v = (isnan_(a) || isnan_(b)) ? 1 : x < y ? 8 : x > y ? 4 : 2;
+  crf_set(c, f, v); c.fpscr = (c.fpscr & ~0xf000u) | v << 12;
+}
+inline uint64_t fctiw_(uint64_t a, bool z) {
+  int32_t r;
+  if (isnan_(a)) r = INT32_MIN;
+  else { double t = z ? std::trunc(D_(a)) : std::rint(D_(a)); r = t >= 2147483648.0 ? INT32_MAX : t < -2147483648.0 ? INT32_MIN : (int32_t)t; }
+  return 0xfff8000000000000ull | (uint32_t)r;  // bits altos indefinidos no hardware; 0xfff80000 e a convencao do QEMU/Dolphin
+}
+inline void mtfsf_(Cpu& c, uint32_t fm, uint32_t v) {
+  uint32_t m = 0; for (int i = 0; i < 8; i++) if (fm & (0x80 >> i)) m |= 0xfu << (28 - 4 * i);
+  c.fpscr = (c.fpscr & ~m) | (v & m); fp_rn(c);
+}
+inline void mtfsb_(Cpu& c, int bit, int v) { uint32_t m = 0x80000000u >> bit; c.fpscr = v ? (c.fpscr | m) : (c.fpscr & ~m); fp_rn(c); }
