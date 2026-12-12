@@ -67,4 +67,5 @@ def main():
     if len(sys.argv) > 2:
         json.dump(dict(entry=dol.entry, bss=[dol.bss_addr, dol.bss_size], sections=dol.sections,
                        functions=funcs, sdk_strings=sdk, c_files=cfiles), open(sys.argv[2], 'w'), indent=1)
-main()
+if __name__ == '__main__':
+    main()

@@ -41,6 +41,23 @@ Status: .rel da JP lidos e medidos. Faltam a listagem das pastas e o file.bin (t
 14. Validacao e SO de mnemonico. Os CAMPOS (rd, ra, simm, sh/mb/me, spr, bo/bi, psq_*) foram escritos pela especificacao mas NAO conferidos um a um
     contra o objdump. O gerador de C++ (2c) deve incluir testes de semantica.
 
+## Chat 2b - imagem, relocacoes e funcoes (tools/funcoes.py, out/jp_funcoes.json)
+15. Imagem de trabalho: DOL no endereco real; os 11 .rel empacotados em sequencia a partir de 0x80200000 (ordem dos ids, alinhamento do cabecalho, bss no fim de cada um).
+    NAO sao os enderecos do jogo. Tudo cabe em +-32 MB, entao todo REL24 entre modulos e codificavel (verificado: nenhum estouro).
+16. Relocacoes aplicadas: 93.542 (ADDR32 6.864 | ADDR16_LO 25.423 | ADDR16_HA 25.423 | REL24 35.832), sem tipo desconhecido e sem erro. Semantica seguida: offset += rec.offset;
+    DOLPHIN_SECTION troca a secao e zera o offset; modulo 0 usa o addend como endereco absoluto; imports de todos os modulos aplicados ao mesmo tempo (overlays w1..w6 ficam em faixas separadas).
+    NAO conferida contra o OSLink real nem em hardware.
+17. Funcoes: 8.917 (DOL 3.100 | effect 181 | title 43 | normal 1.906 | battle 1.499 | bobaru 222 | w1 378 | w2 406 | w3 530 | w4 259 | w5 321 | w6 72).
+    Origens: alvos de bl (inclui entre modulos, ja relocados), entry/prolog/epilog/unresolved de cada .rel, ponteiros em dados cujo alvo comeca com prologo, saltos "tail" e lacunas que comecam com prologo.
+    Prologo = mflr r0, stwu r1,-n(r1), rlwinm r11,r1,0,27,31 (pilha alinhada, funcoes com psq) ou blr isolado. Fim da funcao: blr/b incondicional/bctr depois do maior alvo de desvio para frente;
+    para na proxima raiz; jump table de bctr estima o fim pelos ponteiros em dados proximos (<= 0x1000).
+18. Cobertura: 853.644 palavras de codigo, 6.514 (0,76%) fora de funcao. Dessas, 1.997 sao a string "Metrowerks Target Resident Kernel" no texto 0 do DOL (dado no meio do codigo),
+    e 1.636 sao padding (0/nop) no DOL. O resto (~2.900 palavras) sao trechos sem entrada (provavel codigo morto sem prologo reconhecivel) - nao examinados.
+19. Autoteste (roda sempre): nenhuma sobreposicao entre funcoes; dos 57.668 bl, so 1 cai fora de inicio de funcao: bla 0x60 em 0x8007e0c8 (chamada absoluta a memoria baixa, fora da imagem).
+20. 419 funcoes tem 1 palavra (blr). Maior funcao: 4.094 palavras em 0x80054448.
+Nao verificado: nao ha verdade de referencia (sem mapa de simbolos); inicio/fim sao heuristicos. Ponteiros em dados e jump tables sao a parte mais fragil (pode haver funcao faltando ou fim errado).
+Ainda aberto: duplicatas entre w1..w6; como o jogo escolhe o endereco de carga dos .rel; os ~2.900 trechos sem entrada.
+
 ## Implicacoes para o plano
 - O recompilador pode ligar todos os modulos num unico programa (como a US ja faz), resolvendo as relocacoes na hora em que gera o C++.
   Isso dispensa emular OSLink/OSUnlink, mas e DECISAO a confirmar no Chat 2: os modulos w1..w6 podem ter simbolos duplicados entre si
