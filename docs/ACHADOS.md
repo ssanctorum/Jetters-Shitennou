@@ -58,6 +58,19 @@ Status: .rel da JP lidos e medidos. Faltam a listagem das pastas e o file.bin (t
 Nao verificado: nao ha verdade de referencia (sem mapa de simbolos); inicio/fim sao heuristicos. Ponteiros em dados e jump tables sao a parte mais fragil (pode haver funcao faltando ou fim errado).
 Ainda aberto: duplicatas entre w1..w6; como o jogo escolhe o endereco de carga dos .rel; os ~2.900 trechos sem entrada.
 
+## Chat 2c - gerador de C++ (inteiros e desvios): src/runtime/cpu.h, tools/gerar_cpp.py, tools/test_gerar_cpp.py
+21. Escopo traduzido: addi/addis/addic(.)/subfic/mulli, ori/oris/xori/xoris/andi./andis., add/addc/adde/addze/addme/subf/subfc/subfe/subfze/subfme/neg com OE e Rc, mullw/mulhw/mulhwu/divw/divwu,
+    logicas, slw/srw/sraw/srawi/cntlzw/extsb/extsh, rlwinm/rlwimi/rlwnm, cmp*/cmpi/cmpli, lwz/lbz/lhz/lha e stw/stb/sth (com u e indexadas), lmw/stmw, mfspr/mtspr (XER, LR, CTR), mfcr/mtcrf, mcrf,
+    operacoes de CR, b/bc/bclr/bcctr (com LK/AA). Funcao C++ por funcao do jogo: `void f_<endereco>(Cpu&)`, desvios internos por goto/label, chamadas por `f_<alvo>(c)`.
+22. Cobertura sobre as 8.917 funcoes do 2b: 733.737 de 847.130 palavras (86,61%) traduzidas; 6.234 funcoes 100% suportadas. O que falta e so ponto flutuante e paired singles (lfs, stfs, lfd, fsubs, fmuls, psq_l/st...): escopo do 2d.
+23. VERIFICADO por teste diferencial: tools/test_gerar_cpp.py roda cada instrucao no C++ gerado e no unicorn 2.1.4 (QEMU PPC32) com estados aleatorios e valores de borda.
+    5.136 casos, 0 falhas (r0-r31, CR, LR, CTR, XER SO/OV/CA e memoria; bc/CTR so compara se desvia e o CTR). Mutacoes propositais do cpu.h (CA, sentido do CTR, escrita de 16 bits, SO no CR) foram detectadas.
+    O XER do unicorn tem leitura/escrita crua (nao passa pelos campos SO/OV/CA do QEMU): o teste entra/sai com o XER por mtspr/mfspr.
+24. Amostra: `python3 tools/gerar_cpp.py pasta_dumps out/exemplo_20.cpp 20` gera 20 funcoes do DOL que passam em g++ -fsyntax-only -Wall. O .cpp gerado NAO vai pro repo (derivado do codigo do jogo; .gitignore).
+Nao verificado: o unicorn e QEMU generico, nao Gekko real (diferencas esperadas so em casos indefinidos); divw/divwu com divisor zero e INT_MIN/-1 sao indefinidos no hardware (aqui rD=0, OV=1) e ficaram fora do teste;
+    mapeamento de memoria e so uma mascara de 32 MB sem MMIO/cache (shortcut, Chat 3); bcctr/bctrl/bclrl/bla usam call_indirect() ainda sem implementacao; bctr de jump table sai da funcao em vez de saltar dentro dela (INCERTO, marcado no codigo);
+    lwbrx/stwbrx, mftb, sync/isync/dcbz etc. nao traduzidos (caem em "sem traducao"); desvios para dentro de outro modulo dependem da tabela de enderecos de carga (aberto desde o 2b).
+
 ## Implicacoes para o plano
 - O recompilador pode ligar todos os modulos num unico programa (como a US ja faz), resolvendo as relocacoes na hora em que gera o C++.
   Isso dispensa emular OSLink/OSUnlink, mas e DECISAO a confirmar no Chat 2: os modulos w1..w6 podem ter simbolos duplicados entre si

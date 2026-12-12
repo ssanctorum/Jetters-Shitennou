@@ -3,13 +3,15 @@
 Base: **versao JP** (decisao definitiva). O texto em ingles entra depois, na camada do host. A US serve so de referencia de texto/conteudo.
 Nenhum codigo ou asset do jogo e distribuido: cada pessoa usa o proprio dump. Distribuicao so de ferramentas e patches (ver .gitignore).
 
-Estado: **Marcos 1 a 4 concluidos** (leitor de DOL, leitor de .rel, decodificador PowerPC, descoberta de funcoes). Proximo: Chat 2c (gerador de C++ para inteiros). Ver PLANO.md e docs/ACHADOS.md.
+Estado: **Marcos 1 a 5 concluidos** (leitor de DOL, leitor de .rel, decodificador PowerPC, descoberta de funcoes, gerador de C++ para inteiros). Proximo: Chat 2d (ponto flutuante e paired singles). Ver PLANO.md e docs/ACHADOS.md.
 
 ## Uso (a partir da raiz do repositorio)
     python3 tools/dolinfo.py main.dol out/saida.json
     python3 tools/relinfo.py pasta/*.rel -o out/jp_rel.json
     python3 tools/comparar_indices.py usa_main.dol jap_main.dol [saida.json]
     python3 tools/funcoes.py pasta_dumps out/jp_funcoes.json    # pasta com main.dol e os 11 .rel
+    python3 tools/gerar_cpp.py pasta_dumps out/exemplo_20.cpp 20  # amostra de C++ (nao versionada)
+    python3 tools/test_gerar_cpp.py                                # teste de semantica vs unicorn (pip install unicorn)
     python3 tools/ppc.py 0x7c0802a6
     python3 tools/validar_ppc.py jap_main.dol pasta_dos_rel/    # requer binutils-powerpc-linux-gnu (objdump)
 
@@ -31,5 +33,5 @@ Estado: **Marcos 1 a 4 concluidos** (leitor de DOL, leitor de .rel, decodificado
 ## Roteiro (um chat por frente; prompts em prompts/)
 0. [mapeamento JP em andamento] texto, fonte, entradas so da US
 1. [feito] leitor de .rel
-2. recompilador: 2a decodificador [feito], 2b funcoes [feito], 2c inteiros, 2d FP/paired singles, 2e cola
+2. recompilador: 2a decodificador [feito], 2b funcoes [feito], 2c inteiros [feito], 2c inteiros, 2d FP/paired singles, 2e cola
 3. runtime/SDK  4. GX  5. audio  6. dados e texto  7. integracao  8. localizacao EN

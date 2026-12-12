@@ -13,3 +13,6 @@
 *.str
 *.bnr
 __pycache__/
+
+# C++ gerado e derivado do codigo do jogo: nao entra no repositorio
+out/*.cpp
