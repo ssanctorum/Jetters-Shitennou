@@ -3,7 +3,7 @@
 Base: **versao JP** (decisao definitiva). O texto em ingles entra depois, na camada do host. A US serve so de referencia de texto/conteudo.
 Nenhum codigo ou asset do jogo e distribuido: cada pessoa usa o proprio dump. Distribuicao so de ferramentas e patches (ver .gitignore).
 
-Estado: **Marcos 1 a 5 concluidos** + **2d-i (FP escalar)** (leitor de DOL, leitor de .rel, decodificador PowerPC, descoberta de funcoes, gerador de C++ para inteiros e para FP escalar). Proximo: Chat 2d-ii (paired singles: ps_*, psq_l/psq_st com GQR). Ver PLANO.md e docs/ACHADOS.md.
+Estado: **Marcos 1 a 5 concluidos** + **2d (FP escalar e paired singles)** (leitor de DOL, leitor de .rel, decodificador PowerPC, descoberta de funcoes, gerador de C++ para inteiros, FP escalar e paired singles). Proximo: Chat 2e (cola) e depois runtime/SDK. Ver PLANO.md e docs/ACHADOS.md.
 
 ## Uso (a partir da raiz do repositorio)
     python3 tools/dolinfo.py main.dol out/saida.json
@@ -13,6 +13,7 @@ Estado: **Marcos 1 a 5 concluidos** + **2d-i (FP escalar)** (leitor de DOL, leit
     python3 tools/gerar_cpp.py pasta_dumps out/exemplo_20.cpp 20  # amostra de C++ (nao versionada)
     python3 tools/test_gerar_cpp.py                                # teste de semantica (inteiros) vs unicorn (pip install unicorn)
     python3 tools/test_gerar_fp.py                                 # teste de semantica (FP escalar) vs unicorn; SEED=n muda a semente
+    python3 tools/test_gerar_ps.py                                 # paired singles: ps_* por metade vs unicorn, psq_* vs modelo Python (~2 min)
     python3 tools/ppc.py 0x7c0802a6
     python3 tools/validar_ppc.py jap_main.dol pasta_dos_rel/    # requer binutils-powerpc-linux-gnu (objdump)
 
@@ -34,5 +35,5 @@ Estado: **Marcos 1 a 5 concluidos** + **2d-i (FP escalar)** (leitor de DOL, leit
 ## Roteiro (um chat por frente; prompts em prompts/)
 0. [mapeamento JP em andamento] texto, fonte, entradas so da US
 1. [feito] leitor de .rel
-2. recompilador: 2a decodificador [feito], 2b funcoes [feito], 2c inteiros [feito], 2d-i FP escalar [feito], 2d-ii paired singles, 2e cola
+2. recompilador: 2a decodificador [feito], 2b funcoes [feito], 2c inteiros [feito], 2d FP escalar e paired singles [feito], 2e cola
 3. runtime/SDK  4. GX  5. audio  6. dados e texto  7. integracao  8. localizacao EN

@@ -73,8 +73,47 @@ def genfp(w):
     if xo in (70, 38): return 'mtfsb_(c, %d, %d);%s' % (D, xo == 38, cr1)
     return None
 
+def genps(w):
+    """Paired singles (Chat 2d-ii): ps_* (op 4) e psq_* (op 4 e 56/57/60/61). None se nao suportada (dcbz_l, tipos nao mapeados)."""
+    op = w >> 26; D = (w >> 21) & 31; A = (w >> 16) & 31; B = (w >> 11) & 31; C = (w >> 6) & 31
+    rc = w & 1; x5 = (w >> 1) & 31; xo = (w >> 1) & 0x3ff; crf = (w >> 23) & 7
+    ra = 'c.r[%d]' % A; rb = 'c.r[%d]' % B; cr1 = ' crf_set(c, 1, (c.fpscr >> 28) & 0xf);' if rc else ''
+    def q(fn, upd, W, I, ea):
+        if upd and A == 0: return None
+        return '{ uint32_t ea = %s; %s(c, %d, ea, %d, %d);%s }' % (ea, fn, D, W, I, ' c.r[%d] = ea;' % A if upd else '')
+    if op in (56, 57, 60, 61):
+        d = sx(w, 12); ea = ('(%s + %s)' % (ra, H(d))) if A else H(d)
+        return q('psq_l' if op < 58 else 'psq_st', op in (57, 61), (w >> 15) & 1, (w >> 12) & 7, ea)
+    if op != 4: return None
+    if x5 in (6, 7):  # psq_lx/psq_stx/psq_lux/psq_stux: XO de 6 bits = 6, 7, 38, 39
+        x6 = (w >> 1) & 0x3f
+        if x6 not in (6, 7, 38, 39): return None
+        ea = ('(%s + %s)' % (ra, rb)) if A else rb
+        return q('psq_l' if x6 in (6, 38) else 'psq_st', x6 in (38, 39), (w >> 10) & 1, (w >> 7) & 7, ea)
+    h = lambda i, k: 'c.f[%d]' % i if k == 0 else 'c.p[%d]' % i  # k=0 -> ps0, k=1 -> ps1
+    put = lambda r0, r1: '{ uint64_t r0 = %s, r1 = %s; c.f[%d] = r0; c.p[%d] = r1; }%s' % (r0, r1, D, D, cr1)
+    two = {18: 'fdiv_(%s, %s, true)', 20: 'fsub_(%s, %s, true)', 21: 'fadd_(%s, %s, true)'}
+    fm = {28: ('false', 'true'), 29: ('false', 'false'), 30: ('true', 'true'), 31: ('true', 'false')}
+    if x5 in two: return put(*[two[x5] % (h(A, k), h(B, k)) for k in (0, 1)])
+    if x5 == 25: return put(*['fmul_(%s, %s, true)' % (h(A, k), h(C, k)) for k in (0, 1)])
+    if x5 in fm: return put(*['fma_(%s, %s, %s, %s, %s, true)' % (h(A, k), h(C, k), h(B, k), fm[x5][0], fm[x5][1]) for k in (0, 1)])
+    if x5 in (12, 13): return put(*['fmul_(%s, %s, true)' % (h(A, k), h(C, x5 - 12)) for k in (0, 1)])
+    if x5 in (14, 15): return put(*['fma_(%s, %s, %s, false, false, true)' % (h(A, k), h(C, x5 - 14), h(B, k)) for k in (0, 1)])
+    if x5 == 10: return put('fadd_(%s, %s, true)' % (h(A, 0), h(B, 1)), h(C, 1))
+    if x5 == 11: return put(h(C, 0), 'fadd_(%s, %s, true)' % (h(A, 0), h(B, 1)))
+    if x5 == 23: return put(*['fsel_(%s, %s, %s)' % (h(A, k), h(B, k), h(C, k)) for k in (0, 1)])
+    if x5 == 24: return put(*['fres_(%s)' % h(B, k) for k in (0, 1)])
+    if x5 == 26: return put(*['rsp_(frsqrte_(%s))' % h(B, k) for k in (0, 1)])
+    mv = {40: '%s ^ F_SIGN', 72: '%s', 136: '%s | F_SIGN', 264: '%s & ~F_SIGN'}
+    if xo in mv: return put(*[mv[xo] % h(B, k) for k in (0, 1)])
+    mg = {528: (0, 0), 560: (0, 1), 592: (1, 0), 624: (1, 1)}
+    if xo in mg: return put(h(A, mg[xo][0]), h(B, mg[xo][1]))
+    if xo in (0, 32, 64, 96): return 'fcmp_(c, %d, %s, %s);' % (crf, h(A, xo >> 6), h(B, xo >> 6))
+    return None
+
 def gen(w, pc, lab):
     r = genfp(w)
+    if r is None: r = genps(w)
     if r is not None: return r
     op = w >> 26; D = (w >> 21) & 31; A = (w >> 16) & 31; B = (w >> 11) & 31
     rc = w & 1; oe = (w >> 10) & 1; simm = sx(w, 16); uimm = w & 0xffff; xo = (w >> 1) & 0x3ff; x9 = (w >> 1) & 0x1ff
@@ -121,7 +160,7 @@ def gen(w, pc, lab):
                 if crm & (0x80 >> i): m |= 0xf << (28 - 4 * i)
             return 'c.cr = (c.cr & ~%s) | (%s & %s);' % (H(m), rd, H(m))
         if xo in (339, 467):
-            spr = A | (B << 5); reg = {1: 'c.xer', 8: 'c.lr', 9: 'c.ctr'}.get(spr)
+            spr = A | (B << 5); reg = {1: 'c.xer', 8: 'c.lr', 9: 'c.ctr', 920: 'c.hid2'}.get(spr) or ('c.gqr[%d]' % (spr - 912) if 912 <= spr <= 919 else None)
             if reg is None: return None
             return ('%s = %s;' % (rd, reg)) if xo == 339 else ('%s = %s;' % (reg, rd))
         if x9 in ARITH or x9 in (235, 75, 11, 459, 491):

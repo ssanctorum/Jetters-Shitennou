@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cfenv>
 // f[i] = ps0 (bits de double), p[i] = ps1 (so usado pelos paired singles, Chat 2d-ii). Compilar com -frounding-math -ffp-contract=off.
-struct Cpu { uint32_t r[32], cr, lr, ctr, xer; uint64_t f[32], p[32]; uint32_t fpscr; };
+struct Cpu { uint32_t r[32], cr, lr, ctr, xer; uint64_t f[32], p[32]; uint32_t fpscr, gqr[8], hid2; };
 extern uint8_t* g_mem;                       // RAM; shortcut: sem MMIO/cache, espelho por mascara de 32 MB, trocar no Chat 3
 void call_indirect(Cpu& c, uint32_t addr);   // despacho por endereco (bctr/bctrl/bclrl, bla): definido no runtime (Chat 3)
 [[noreturn]] void unsupported(Cpu& c, uint32_t word);  // instrucao ainda sem traducao
@@ -126,3 +126,37 @@ inline void mtfsf_(Cpu& c, uint32_t fm, uint32_t v) {
   c.fpscr = (c.fpscr & ~m) | (v & m); fp_rn(c);
 }
 inline void mtfsb_(Cpu& c, int bit, int v) { uint32_t m = 0x80000000u >> bit; c.fpscr = v ? (c.fpscr | m) : (c.fpscr & ~m); fp_rn(c); }
+
+// ---- paired singles (Chat 2d-ii) ----
+// GQR: ST_TYPE bits 0-2, ST_SCALE 8-13, LD_TYPE 16-18, LD_SCALE 24-29 (escala de 6 bits com sinal). Tipos: 0 float, 4 u8, 5 u16, 6 s8, 7 s16; 1-3 reservados.
+inline int sc6_(uint32_t v) { return (int)(v & 0x3f) - ((v & 0x20) ? 64 : 0); }
+inline int qsz_(int ty) { return ty == 0 ? 4 : (ty == 4 || ty == 6) ? 1 : (ty == 5 || ty == 7) ? 2 : 0; }
+inline uint64_t dq_(uint32_t ea, int ty, int sc) {  // valor = inteiro * 2^-escala (exato)
+  switch (ty) {
+    case 4: return U_(std::ldexp((double)rd8(ea), -sc));
+    case 5: return U_(std::ldexp((double)rd16(ea), -sc));
+    case 6: return U_(std::ldexp((double)(int8_t)rd8(ea), -sc));
+    case 7: return U_(std::ldexp((double)(int16_t)rd16(ea), -sc));
+    default: return s2d_(rd32(ea));
+  }
+}
+inline void psq_l(Cpu& c, int d, uint32_t ea, int w, int i) {
+  uint32_t g = c.gqr[i]; int ty = (g >> 16) & 7, sc = sc6_(g >> 24), n = qsz_(ty);
+  if (!n) unsupported(c, 0xe0000000u | g);  // tipo reservado: comportamento do hardware desconhecido
+  c.f[d] = dq_(ea, ty, sc); c.p[d] = w ? U_(1.0) : dq_(ea + n, ty, sc);
+}
+// shortcut/INCERTO: NaN quantizado vira o minimo do tipo (o que o cvttss2si + saturacao do x86 daria); o comportamento do hardware nao foi conferido
+inline uint32_t q_(uint64_t v, int ty, int sc) {
+  double y = (double)(float)D_(v) * std::ldexp(1.0, sc);
+  double lo = (ty == 4 || ty == 5) ? 0 : ty == 6 ? -128 : -32768, hi = ty == 4 ? 255 : ty == 5 ? 65535 : ty == 6 ? 127 : 32767;
+  if (std::isnan(y)) return (uint32_t)(int32_t)lo;
+  y = std::trunc(y); y = y < lo ? lo : y > hi ? hi : y; return (uint32_t)(int32_t)y;
+}
+inline void psq_st(Cpu& c, int s, uint32_t ea, int w, int i) {
+  uint32_t g = c.gqr[i]; int ty = g & 7, sc = sc6_(g >> 8), n = qsz_(ty);
+  if (!n) unsupported(c, 0xe0000000u | g);
+  for (int k = 0; k < (w ? 1 : 2); k++) {
+    uint64_t v = k ? c.p[s] : c.f[s]; uint32_t a = ea + k * n;
+    if (ty == 0) wr32(a, d2s_(v)); else if (n == 1) wr8(a, q_(v, ty, sc)); else wr16(a, q_(v, ty, sc));
+  }
+}

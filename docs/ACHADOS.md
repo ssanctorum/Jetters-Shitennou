@@ -115,3 +115,19 @@ Nao verificado / divergencias conhecidas:
 - fmuls/fmadds: o multiplicador do Gekko arredonda frC a 25 bits (visto no Dolphin); NAO implementado. fmadds faz fma em double e depois float (arredondamento duplo raro).
 - Prioridade de NaN entre operandos (A, B, C) bate com o QEMU; nao conferida em hardware. lfs duplica o valor em ps1 (segue o 750CL/Dolphin; nao testavel no unicorn).
 - Nao traduzidos: mcrfs, fsqrt (nao existe no Gekko), paired singles (op 4, psq_*; Chat 2d-ii, precisa de modelo de referencia proprio porque o unicorn nao tem ps_*), dcbz_l.
+
+
+## Chat 2d-ii - paired singles (2026-12-11)
+Feito: ps_add/sub/mul/div, ps_madd/msub/nmadd/nmsub, ps_muls0/1, ps_madds0/1, ps_sum0/1, ps_sel, ps_res, ps_rsqrte, ps_neg/abs/nabs/mr, ps_merge00/01/10/11, ps_cmpu0/o0/u1/o1 (+Rc);
+psq_l/psq_lu/psq_st/psq_stu e psq_lx/lux/stx/stux (GQR: tipos float, u8, u16, s8, s16, escala de 6 bits com sinal; W=1 le/grava so ps0, ps1 = 1.0 no load). mfspr/mtspr de GQR0-7 e HID2 (registrador simples).
+Teste: tools/test_gerar_ps.py, 14.420 casos por semente, 4 sementes, 0 falhas. Checagem de sanidade: trocar trunc por round na quantizacao faz o teste falhar (42 casos).
+Como foi testado (importa para o quanto confiar):
+- ps_* aritmeticos: cada metade vs o unicorn rodando a instrucao ESCALAR equivalente sobre os operandos da metade. A parte numerica tem oraculo independente; o ROTEAMENTO das metades (sum, merge, muls/madds 0/1, sel) e o modelo do proprio teste = minha leitura da spec, sem emulador independente.
+- psq_*: modelo de referencia em Python escrito por mim; so o tipo float usa o stfs do unicorn como oraculo. Prova consistencia com a minha leitura, nao com o hardware.
+Nao verificado / incerto:
+- Nada foi conferido em Gekko real (o unicorn nao tem ps_*).
+- Tipos de GQR reservados (1-3): o gerador chama unsupported() (hardware desconhecido). NaN em quantizacao inteira: convencao minha (vira o minimo do tipo), nao conferida.
+- ps_res/ps_rsqrte: valor exato, nao a estimativa de tabela do hardware (igual ao fres/frsqrte do 2d-i); ps_rsqrte com RN != 0 e psq_* com RN != 0 nao testados.
+- HID2.PSE/LSQE nao sao modelados: no hardware, ps_*/psq_* com isso desligado seriam instrucao ilegal; aqui executam sempre.
+- Instrucoes FP escalares de precisao simples (fadds etc., lfs) so escrevem ps0 (lfs escreve ps0 e ps1); no hardware ps1 pode ser preenchido tambem (Dolphin usa Fill). INCERTO, nao alterado.
+- dcbz_l e mcrfs nao traduzidos. Sem os dumps JP, o gerador ainda nao rodou sobre o codigo real do jogo (a contagem de funcoes 100% suportadas nao foi medida).
