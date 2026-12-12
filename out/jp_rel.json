@@ -1,0 +1,2058 @@
+{
+ "versao": 1,
+ "modulos": [
+  {
+   "arquivo": "/tmp/rel/battle.rel",
+   "tamanho": 872360,
+   "cab": {
+    "id": 4,
+    "next": 0,
+    "prev": 0,
+    "nsec": 18,
+    "sec_off": 76,
+    "name_off": 41,
+    "name_size": 14,
+    "versao": 3,
+    "bss": 29708,
+    "rel_off": 738520,
+    "imp_off": 738496,
+    "imp_size": 24,
+    "prolog_sec": 1,
+    "epilog_sec": 1,
+    "unres_sec": 1,
+    "bss_sec": 0,
+    "prolog": 348,
+    "epilog": 160,
+    "unresolved": 116,
+    "align": 32,
+    "bss_align": 32,
+    "fix_size": 739640,
+    "name": "\u000bD\u00c0\u0000\u0000\u0000\u0018\u0001\u0001\u0001\u0000\u0000\u0000\u0001"
+   },
+   "secoes": [
+    {
+     "idx": 0,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 1,
+     "off": 220,
+     "exec": true,
+     "len": 585548,
+     "bss": false
+    },
+    {
+     "idx": 2,
+     "off": 585768,
+     "exec": false,
+     "len": 36,
+     "bss": false
+    },
+    {
+     "idx": 3,
+     "off": 585804,
+     "exec": false,
+     "len": 8,
+     "bss": false
+    },
+    {
+     "idx": 4,
+     "off": 585816,
+     "exec": false,
+     "len": 10360,
+     "bss": false
+    },
+    {
+     "idx": 5,
+     "off": 596192,
+     "exec": false,
+     "len": 142304,
+     "bss": false
+    },
+    {
+     "idx": 6,
+     "off": 0,
+     "exec": false,
+     "len": 29708,
+     "bss": true
+    },
+    {
+     "idx": 7,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 8,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 9,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 10,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 11,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 12,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 13,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 14,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 15,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 16,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 17,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    }
+   ],
+   "imports": [
+    {
+     "modulo": 1,
+     "off": 738520
+    },
+    {
+     "modulo": 4,
+     "off": 739640
+    },
+    {
+     "modulo": 0,
+     "off": 826376
+    }
+   ],
+   "reloc_por_modulo": {
+    "1": 140,
+    "4": 10842,
+    "0": 5748
+   },
+   "reloc_tipos": {
+    "DOLPHIN_SECTION": 8,
+    "ADDR16_HA": 5116,
+    "ADDR16_LO": 5116,
+    "REL24": 4470,
+    "DOLPHIN_NOP": 5,
+    "DOLPHIN_END": 3,
+    "ADDR32": 2012
+   }
+  },
+  {
+   "arquivo": "/tmp/rel/bobaru.rel",
+   "tamanho": 131612,
+   "cab": {
+    "id": 5,
+    "next": 0,
+    "prev": 0,
+    "nsec": 17,
+    "sec_off": 76,
+    "name_off": 55,
+    "name_size": 14,
+    "versao": 3,
+    "bss": 19628,
+    "rel_off": 106260,
+    "imp_off": 106236,
+    "imp_size": 24,
+    "prolog_sec": 1,
+    "epilog_sec": 1,
+    "unres_sec": 1,
+    "bss_sec": 0,
+    "prolog": 82800,
+    "epilog": 82696,
+    "unresolved": 82652,
+    "align": 8,
+    "bss_align": 32,
+    "fix_size": 106876,
+    "name": "p\u0000\u0001C\b\u0000\u0001B\u00dc\u0000\u0000\u0000\b\u0000"
+   },
+   "secoes": [
+    {
+     "idx": 0,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 1,
+     "off": 212,
+     "exec": true,
+     "len": 90956,
+     "bss": false
+    },
+    {
+     "idx": 2,
+     "off": 91168,
+     "exec": false,
+     "len": 44,
+     "bss": false
+    },
+    {
+     "idx": 3,
+     "off": 91212,
+     "exec": false,
+     "len": 8,
+     "bss": false
+    },
+    {
+     "idx": 4,
+     "off": 91224,
+     "exec": false,
+     "len": 2618,
+     "bss": false
+    },
+    {
+     "idx": 5,
+     "off": 93848,
+     "exec": false,
+     "len": 12388,
+     "bss": false
+    },
+    {
+     "idx": 6,
+     "off": 0,
+     "exec": false,
+     "len": 19628,
+     "bss": true
+    },
+    {
+     "idx": 7,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 8,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 9,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 10,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 11,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 12,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 13,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 14,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 15,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 16,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    }
+   ],
+   "imports": [
+    {
+     "modulo": 1,
+     "off": 106260
+    },
+    {
+     "modulo": 5,
+     "off": 106876
+    },
+    {
+     "modulo": 0,
+     "off": 120076
+    }
+   ],
+   "reloc_por_modulo": {
+    "1": 77,
+    "5": 1650,
+    "0": 1442
+   },
+   "reloc_tipos": {
+    "DOLPHIN_SECTION": 6,
+    "ADDR16_HA": 955,
+    "ADDR16_LO": 955,
+    "REL24": 977,
+    "DOLPHIN_END": 3,
+    "ADDR32": 273
+   }
+  },
+  {
+   "arquivo": "/tmp/rel/effect.rel",
+   "tamanho": 61972,
+   "cab": {
+    "id": 1,
+    "next": 0,
+    "prev": 0,
+    "nsec": 17,
+    "sec_off": 76,
+    "name_off": 0,
+    "name_size": 14,
+    "versao": 3,
+    "bss": 1572,
+    "rel_off": 48900,
+    "imp_off": 48868,
+    "imp_size": 32,
+    "prolog_sec": 1,
+    "epilog_sec": 1,
+    "unres_sec": 1,
+    "bss_sec": 0,
+    "prolog": 236,
+    "epilog": 160,
+    "unresolved": 116,
+    "align": 8,
+    "bss_align": 32,
+    "fix_size": 50588,
+    "name": ""
+   },
+   "secoes": [
+    {
+     "idx": 0,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 1,
+     "off": 212,
+     "exec": true,
+     "len": 46712,
+     "bss": false
+    },
+    {
+     "idx": 2,
+     "off": 46924,
+     "exec": false,
+     "len": 12,
+     "bss": false
+    },
+    {
+     "idx": 3,
+     "off": 46936,
+     "exec": false,
+     "len": 8,
+     "bss": false
+    },
+    {
+     "idx": 4,
+     "off": 46944,
+     "exec": false,
+     "len": 1064,
+     "bss": false
+    },
+    {
+     "idx": 5,
+     "off": 48008,
+     "exec": false,
+     "len": 860,
+     "bss": false
+    },
+    {
+     "idx": 6,
+     "off": 0,
+     "exec": false,
+     "len": 1572,
+     "bss": true
+    },
+    {
+     "idx": 7,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 8,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 9,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 10,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 11,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 12,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 13,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 14,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 15,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 16,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    }
+   ],
+   "imports": [
+    {
+     "modulo": 3,
+     "off": 48900
+    },
+    {
+     "modulo": 4,
+     "off": 49900
+    },
+    {
+     "modulo": 1,
+     "off": 50588
+    },
+    {
+     "modulo": 0,
+     "off": 55964
+    }
+   ],
+   "reloc_por_modulo": {
+    "3": 125,
+    "4": 86,
+    "1": 672,
+    "0": 751
+   },
+   "reloc_tipos": {
+    "DOLPHIN_SECTION": 7,
+    "ADDR16_HA": 427,
+    "ADDR16_LO": 427,
+    "REL24": 690,
+    "DOLPHIN_END": 4,
+    "ADDR32": 79
+   }
+  },
+  {
+   "arquivo": "/tmp/rel/normal.rel",
+   "tamanho": 1161584,
+   "cab": {
+    "id": 3,
+    "next": 0,
+    "prev": 0,
+    "nsec": 18,
+    "sec_off": 76,
+    "name_off": 27,
+    "name_size": 14,
+    "versao": 3,
+    "bss": 65388,
+    "rel_off": 920672,
+    "imp_off": 920600,
+    "imp_size": 72,
+    "prolog_sec": 1,
+    "epilog_sec": 1,
+    "unres_sec": 1,
+    "bss_sec": 0,
+    "prolog": 288,
+    "epilog": 44,
+    "unresolved": 0,
+    "align": 32,
+    "bss_align": 32,
+    "fix_size": 936256,
+    "name": "\u000e\u0000\u0000\u0000\u0003\u0000\u0000\u00ffl\u0000\u000e\f`\u0000"
+   },
+   "secoes": [
+    {
+     "idx": 0,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 1,
+     "off": 220,
+     "exec": true,
+     "len": 757304,
+     "bss": false
+    },
+    {
+     "idx": 2,
+     "off": 757524,
+     "exec": false,
+     "len": 252,
+     "bss": false
+    },
+    {
+     "idx": 3,
+     "off": 757776,
+     "exec": false,
+     "len": 8,
+     "bss": false
+    },
+    {
+     "idx": 4,
+     "off": 757784,
+     "exec": false,
+     "len": 21485,
+     "bss": false
+    },
+    {
+     "idx": 5,
+     "off": 779296,
+     "exec": false,
+     "len": 141304,
+     "bss": false
+    },
+    {
+     "idx": 6,
+     "off": 0,
+     "exec": false,
+     "len": 65388,
+     "bss": true
+    },
+    {
+     "idx": 7,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 8,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 9,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 10,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 11,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 12,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 13,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 14,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 15,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 16,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 17,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    }
+   ],
+   "imports": [
+    {
+     "modulo": 1,
+     "off": 920672
+    },
+    {
+     "modulo": 6,
+     "off": 922968
+    },
+    {
+     "modulo": 7,
+     "off": 926344
+    },
+    {
+     "modulo": 8,
+     "off": 929440
+    },
+    {
+     "modulo": 9,
+     "off": 932808
+    },
+    {
+     "modulo": 10,
+     "off": 934336
+    },
+    {
+     "modulo": 11,
+     "off": 936064
+    },
+    {
+     "modulo": 3,
+     "off": 936256
+    },
+    {
+     "modulo": 0,
+     "off": 1069776
+    }
+   ],
+   "reloc_por_modulo": {
+    "1": 287,
+    "6": 422,
+    "7": 387,
+    "8": 421,
+    "9": 191,
+    "10": 216,
+    "11": 24,
+    "3": 16690,
+    "0": 11476
+   },
+   "reloc_tipos": {
+    "DOLPHIN_SECTION": 18,
+    "REL24": 8960,
+    "DOLPHIN_NOP": 37,
+    "ADDR16_HA": 9447,
+    "ADDR16_LO": 9447,
+    "DOLPHIN_END": 9,
+    "ADDR32": 2196
+   }
+  },
+  {
+   "arquivo": "/tmp/rel/title.rel",
+   "tamanho": 34260,
+   "cab": {
+    "id": 2,
+    "next": 0,
+    "prev": 0,
+    "nsec": 17,
+    "sec_off": 76,
+    "name_off": 14,
+    "name_size": 13,
+    "versao": 3,
+    "bss": 2048,
+    "rel_off": 27404,
+    "imp_off": 27388,
+    "imp_size": 16,
+    "prolog_sec": 1,
+    "epilog_sec": 1,
+    "unres_sec": 1,
+    "bss_sec": 0,
+    "prolog": 292,
+    "epilog": 160,
+    "unresolved": 116,
+    "align": 8,
+    "bss_align": 32,
+    "fix_size": 27404,
+    "name": "\u0000\u0011\u0000\u0000\u0000L\u0000\u0000\u0000\u000e\u0000\u0000\u0000"
+   },
+   "secoes": [
+    {
+     "idx": 0,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 1,
+     "off": 212,
+     "exec": true,
+     "len": 23036,
+     "bss": false
+    },
+    {
+     "idx": 2,
+     "off": 23248,
+     "exec": false,
+     "len": 12,
+     "bss": false
+    },
+    {
+     "idx": 3,
+     "off": 23260,
+     "exec": false,
+     "len": 8,
+     "bss": false
+    },
+    {
+     "idx": 4,
+     "off": 23272,
+     "exec": false,
+     "len": 312,
+     "bss": false
+    },
+    {
+     "idx": 5,
+     "off": 23584,
+     "exec": false,
+     "len": 3804,
+     "bss": false
+    },
+    {
+     "idx": 6,
+     "off": 0,
+     "exec": false,
+     "len": 2048,
+     "bss": true
+    },
+    {
+     "idx": 7,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 8,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 9,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 10,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 11,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 12,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 13,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 14,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 15,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 16,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    }
+   ],
+   "imports": [
+    {
+     "modulo": 2,
+     "off": 27404
+    },
+    {
+     "modulo": 0,
+     "off": 30644
+    }
+   ],
+   "reloc_por_modulo": {
+    "2": 405,
+    "0": 452
+   },
+   "reloc_tipos": {
+    "DOLPHIN_SECTION": 5,
+    "ADDR16_HA": 256,
+    "ADDR16_LO": 256,
+    "ADDR32": 44,
+    "DOLPHIN_END": 2,
+    "REL24": 294
+   }
+  },
+  {
+   "arquivo": "/tmp/rel/w1.rel",
+   "tamanho": 257928,
+   "cab": {
+    "id": 6,
+    "next": 0,
+    "prev": 0,
+    "nsec": 18,
+    "sec_off": 76,
+    "name_off": 69,
+    "name_size": 10,
+    "versao": 3,
+    "bss": 66147,
+    "rel_off": 194648,
+    "imp_off": 194616,
+    "imp_size": 32,
+    "prolog_sec": 1,
+    "epilog_sec": 1,
+    "unres_sec": 1,
+    "bss_sec": 0,
+    "prolog": 174812,
+    "epilog": 174736,
+    "unresolved": 174692,
+    "align": 8,
+    "bss_align": 32,
+    "fix_size": 214056,
+    "name": "\u0000\u0000 \u0000\u0003D(\u0000\u0000\u0000"
+   },
+   "secoes": [
+    {
+     "idx": 0,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 1,
+     "off": 220,
+     "exec": true,
+     "len": 178844,
+     "bss": false
+    },
+    {
+     "idx": 2,
+     "off": 179064,
+     "exec": false,
+     "len": 96,
+     "bss": false
+    },
+    {
+     "idx": 3,
+     "off": 179160,
+     "exec": false,
+     "len": 8,
+     "bss": false
+    },
+    {
+     "idx": 4,
+     "off": 179168,
+     "exec": false,
+     "len": 4803,
+     "bss": false
+    },
+    {
+     "idx": 5,
+     "off": 183976,
+     "exec": false,
+     "len": 10640,
+     "bss": false
+    },
+    {
+     "idx": 6,
+     "off": 0,
+     "exec": false,
+     "len": 66147,
+     "bss": true
+    },
+    {
+     "idx": 7,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 8,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 9,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 10,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 11,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 12,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 13,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 14,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 15,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 16,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 17,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    }
+   ],
+   "imports": [
+    {
+     "modulo": 1,
+     "off": 194648
+    },
+    {
+     "modulo": 3,
+     "off": 194752
+    },
+    {
+     "modulo": 6,
+     "off": 214056
+    },
+    {
+     "modulo": 0,
+     "off": 231608
+    }
+   ],
+   "reloc_por_modulo": {
+    "1": 13,
+    "3": 2413,
+    "6": 2194,
+    "0": 3290
+   },
+   "reloc_tipos": {
+    "DOLPHIN_SECTION": 8,
+    "REL24": 3678,
+    "DOLPHIN_END": 4,
+    "ADDR16_HA": 1924,
+    "ADDR16_LO": 1924,
+    "ADDR32": 372
+   }
+  },
+  {
+   "arquivo": "/tmp/rel/w2.rel",
+   "tamanho": 328520,
+   "cab": {
+    "id": 7,
+    "next": 0,
+    "prev": 0,
+    "nsec": 18,
+    "sec_off": 76,
+    "name_off": 79,
+    "name_size": 10,
+    "versao": 3,
+    "bss": 71488,
+    "rel_off": 258240,
+    "imp_off": 258208,
+    "imp_size": 32,
+    "prolog_sec": 1,
+    "epilog_sec": 1,
+    "unres_sec": 1,
+    "bss_sec": 0,
+    "prolog": 215224,
+    "epilog": 215148,
+    "unresolved": 215104,
+    "align": 8,
+    "bss_align": 32,
+    "fix_size": 281520,
+    "name": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u00dd\u0000"
+   },
+   "secoes": [
+    {
+     "idx": 0,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 1,
+     "off": 220,
+     "exec": true,
+     "len": 217992,
+     "bss": false
+    },
+    {
+     "idx": 2,
+     "off": 218212,
+     "exec": false,
+     "len": 80,
+     "bss": false
+    },
+    {
+     "idx": 3,
+     "off": 218292,
+     "exec": false,
+     "len": 8,
+     "bss": false
+    },
+    {
+     "idx": 4,
+     "off": 218304,
+     "exec": false,
+     "len": 4515,
+     "bss": false
+    },
+    {
+     "idx": 5,
+     "off": 222824,
+     "exec": false,
+     "len": 35384,
+     "bss": false
+    },
+    {
+     "idx": 6,
+     "off": 0,
+     "exec": false,
+     "len": 71488,
+     "bss": true
+    },
+    {
+     "idx": 7,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 8,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 9,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 10,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 11,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 12,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 13,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 14,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 15,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 16,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 17,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    }
+   ],
+   "imports": [
+    {
+     "modulo": 1,
+     "off": 258240
+    },
+    {
+     "modulo": 3,
+     "off": 258320
+    },
+    {
+     "modulo": 7,
+     "off": 281520
+    },
+    {
+     "modulo": 0,
+     "off": 300752
+    }
+   ],
+   "reloc_por_modulo": {
+    "1": 10,
+    "3": 2900,
+    "7": 2404,
+    "0": 3471
+   },
+   "reloc_tipos": {
+    "DOLPHIN_SECTION": 9,
+    "DOLPHIN_NOP": 1,
+    "REL24": 4556,
+    "DOLPHIN_END": 4,
+    "ADDR16_HA": 1874,
+    "ADDR16_LO": 1874,
+    "ADDR32": 467
+   }
+  },
+  {
+   "arquivo": "/tmp/rel/w3.rel",
+   "tamanho": 372864,
+   "cab": {
+    "id": 8,
+    "next": 0,
+    "prev": 0,
+    "nsec": 18,
+    "sec_off": 76,
+    "name_off": 89,
+    "name_size": 10,
+    "versao": 3,
+    "bss": 15168,
+    "rel_off": 297880,
+    "imp_off": 297848,
+    "imp_size": 32,
+    "prolog_sec": 1,
+    "epilog_sec": 1,
+    "unres_sec": 1,
+    "bss_sec": 0,
+    "prolog": 250208,
+    "epilog": 250132,
+    "unresolved": 250088,
+    "align": 32,
+    "bss_align": 32,
+    "fix_size": 326560,
+    "name": "\u0003\u00d1\u00ac\u0000\u0003\u00d2\u0088\u0000\u0000\u0000"
+   },
+   "secoes": [
+    {
+     "idx": 0,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 1,
+     "off": 220,
+     "exec": true,
+     "len": 250284,
+     "bss": false
+    },
+    {
+     "idx": 2,
+     "off": 250504,
+     "exec": false,
+     "len": 96,
+     "bss": false
+    },
+    {
+     "idx": 3,
+     "off": 250600,
+     "exec": false,
+     "len": 8,
+     "bss": false
+    },
+    {
+     "idx": 4,
+     "off": 250624,
+     "exec": false,
+     "len": 11369,
+     "bss": false
+    },
+    {
+     "idx": 5,
+     "off": 262016,
+     "exec": false,
+     "len": 35832,
+     "bss": false
+    },
+    {
+     "idx": 6,
+     "off": 0,
+     "exec": false,
+     "len": 15168,
+     "bss": true
+    },
+    {
+     "idx": 7,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 8,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 9,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 10,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 11,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 12,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 13,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 14,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 15,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 16,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 17,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    }
+   ],
+   "imports": [
+    {
+     "modulo": 1,
+     "off": 297880
+    },
+    {
+     "modulo": 3,
+     "off": 298608
+    },
+    {
+     "modulo": 8,
+     "off": 326560
+    },
+    {
+     "modulo": 0,
+     "off": 346792
+    }
+   ],
+   "reloc_por_modulo": {
+    "1": 91,
+    "3": 3494,
+    "8": 2529,
+    "0": 3259
+   },
+   "reloc_tipos": {
+    "DOLPHIN_SECTION": 9,
+    "REL24": 4749,
+    "DOLPHIN_NOP": 1,
+    "DOLPHIN_END": 4,
+    "ADDR16_HA": 1997,
+    "ADDR16_LO": 1997,
+    "ADDR32": 616
+   }
+  },
+  {
+   "arquivo": "/tmp/rel/w4.rel",
+   "tamanho": 225232,
+   "cab": {
+    "id": 9,
+    "next": 0,
+    "prev": 0,
+    "nsec": 17,
+    "sec_off": 76,
+    "name_off": 99,
+    "name_size": 10,
+    "versao": 3,
+    "bss": 25920,
+    "rel_off": 175872,
+    "imp_off": 175840,
+    "imp_size": 32,
+    "prolog_sec": 1,
+    "epilog_sec": 1,
+    "unres_sec": 1,
+    "bss_sec": 0,
+    "prolog": 142552,
+    "epilog": 142476,
+    "unresolved": 142432,
+    "align": 8,
+    "bss_align": 32,
+    "fix_size": 190672,
+    "name": "0\u0000\u0002.(\u0000\u0000\u0000\b\u0000"
+   },
+   "secoes": [
+    {
+     "idx": 0,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 1,
+     "off": 212,
+     "exec": true,
+     "len": 142628,
+     "bss": false
+    },
+    {
+     "idx": 2,
+     "off": 142840,
+     "exec": false,
+     "len": 48,
+     "bss": false
+    },
+    {
+     "idx": 3,
+     "off": 142888,
+     "exec": false,
+     "len": 8,
+     "bss": false
+    },
+    {
+     "idx": 4,
+     "off": 142896,
+     "exec": false,
+     "len": 1641,
+     "bss": false
+    },
+    {
+     "idx": 5,
+     "off": 144544,
+     "exec": false,
+     "len": 31296,
+     "bss": false
+    },
+    {
+     "idx": 6,
+     "off": 0,
+     "exec": false,
+     "len": 25920,
+     "bss": true
+    },
+    {
+     "idx": 7,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 8,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 9,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 10,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 11,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 12,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 13,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 14,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 15,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 16,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    }
+   ],
+   "imports": [
+    {
+     "modulo": 1,
+     "off": 175872
+    },
+    {
+     "modulo": 3,
+     "off": 176272
+    },
+    {
+     "modulo": 9,
+     "off": 190672
+    },
+    {
+     "modulo": 0,
+     "off": 205112
+    }
+   ],
+   "reloc_por_modulo": {
+    "1": 50,
+    "3": 1800,
+    "9": 1805,
+    "0": 2515
+   },
+   "reloc_tipos": {
+    "DOLPHIN_SECTION": 8,
+    "REL24": 3100,
+    "ADDR16_HA": 1392,
+    "ADDR16_LO": 1392,
+    "DOLPHIN_END": 4,
+    "ADDR32": 274
+   }
+  },
+  {
+   "arquivo": "/tmp/rel/w5.rel",
+   "tamanho": 253680,
+   "cab": {
+    "id": 10,
+    "next": 0,
+    "prev": 0,
+    "nsec": 18,
+    "sec_off": 76,
+    "name_off": 109,
+    "name_size": 10,
+    "versao": 3,
+    "bss": 12616,
+    "rel_off": 198216,
+    "imp_off": 198184,
+    "imp_size": 32,
+    "prolog_sec": 1,
+    "epilog_sec": 1,
+    "unres_sec": 1,
+    "bss_sec": 0,
+    "prolog": 160612,
+    "epilog": 160536,
+    "unresolved": 160492,
+    "align": 32,
+    "bss_align": 32,
+    "fix_size": 215736,
+    "name": "\u0002\u00a8\u00b8\u0000\u0000\tF\u0000\u0002\u00b2"
+   },
+   "secoes": [
+    {
+     "idx": 0,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 1,
+     "off": 220,
+     "exec": true,
+     "len": 173996,
+     "bss": false
+    },
+    {
+     "idx": 2,
+     "off": 174216,
+     "exec": false,
+     "len": 40,
+     "bss": false
+    },
+    {
+     "idx": 3,
+     "off": 174256,
+     "exec": false,
+     "len": 8,
+     "bss": false
+    },
+    {
+     "idx": 4,
+     "off": 174264,
+     "exec": false,
+     "len": 2374,
+     "bss": false
+    },
+    {
+     "idx": 5,
+     "off": 176640,
+     "exec": false,
+     "len": 21544,
+     "bss": false
+    },
+    {
+     "idx": 6,
+     "off": 0,
+     "exec": false,
+     "len": 12616,
+     "bss": true
+    },
+    {
+     "idx": 7,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 8,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 9,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 10,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 11,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 12,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 13,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 14,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 15,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 16,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 17,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    }
+   ],
+   "imports": [
+    {
+     "modulo": 1,
+     "off": 198216
+    },
+    {
+     "modulo": 3,
+     "off": 198728
+    },
+    {
+     "modulo": 10,
+     "off": 215736
+    },
+    {
+     "modulo": 0,
+     "off": 231456
+    }
+   ],
+   "reloc_por_modulo": {
+    "1": 64,
+    "3": 2126,
+    "10": 1965,
+    "0": 2778
+   },
+   "reloc_tipos": {
+    "DOLPHIN_SECTION": 9,
+    "REL24": 3364,
+    "DOLPHIN_END": 4,
+    "ADDR16_HA": 1590,
+    "ADDR16_LO": 1590,
+    "ADDR32": 376
+   }
+  },
+  {
+   "arquivo": "/tmp/rel/w6.rel",
+   "tamanho": 70764,
+   "cab": {
+    "id": 11,
+    "next": 0,
+    "prev": 0,
+    "nsec": 17,
+    "sec_off": 76,
+    "name_off": 119,
+    "name_size": 10,
+    "versao": 3,
+    "bss": 1696,
+    "rel_off": 54364,
+    "imp_off": 54332,
+    "imp_size": 32,
+    "prolog_sec": 1,
+    "epilog_sec": 1,
+    "unres_sec": 1,
+    "bss_sec": 0,
+    "prolog": 51712,
+    "epilog": 51636,
+    "unresolved": 51592,
+    "align": 8,
+    "bss_align": 32,
+    "fix_size": 58908,
+    "name": "\b\u0000\u0000\u00074\u0000\u0000\u0000\u0000\u0000"
+   },
+   "secoes": [
+    {
+     "idx": 0,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 1,
+     "off": 212,
+     "exec": true,
+     "len": 51788,
+     "bss": false
+    },
+    {
+     "idx": 2,
+     "off": 52000,
+     "exec": false,
+     "len": 8,
+     "bss": false
+    },
+    {
+     "idx": 3,
+     "off": 52008,
+     "exec": false,
+     "len": 8,
+     "bss": false
+    },
+    {
+     "idx": 4,
+     "off": 52016,
+     "exec": false,
+     "len": 465,
+     "bss": false
+    },
+    {
+     "idx": 5,
+     "off": 52488,
+     "exec": false,
+     "len": 1844,
+     "bss": false
+    },
+    {
+     "idx": 6,
+     "off": 0,
+     "exec": false,
+     "len": 1696,
+     "bss": true
+    },
+    {
+     "idx": 7,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 8,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 9,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 10,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 11,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 12,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 13,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 14,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 15,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    },
+    {
+     "idx": 16,
+     "off": 0,
+     "exec": false,
+     "len": 0,
+     "bss": false
+    }
+   ],
+   "imports": [
+    {
+     "modulo": 1,
+     "off": 54364
+    },
+    {
+     "modulo": 3,
+     "off": 55036
+    },
+    {
+     "modulo": 11,
+     "off": 58908
+    },
+    {
+     "modulo": 0,
+     "off": 63980
+    }
+   ],
+   "reloc_por_modulo": {
+    "1": 84,
+    "3": 484,
+    "11": 634,
+    "0": 848
+   },
+   "reloc_tipos": {
+    "DOLPHIN_SECTION": 7,
+    "REL24": 994,
+    "DOLPHIN_END": 4,
+    "ADDR16_HA": 445,
+    "ADDR16_LO": 445,
+    "ADDR32": 155
+   }
+  }
+ ]
+}

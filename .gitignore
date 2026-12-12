@@ -1,0 +1,15 @@
+# Nada do jogo entra no repositorio: so ferramentas, docs e JSON gerado.
+*.dol
+*.rel
+*.bin
+*.samp
+*.iso
+*.gcm
+*.rar
+*.zip
+*.dsp
+*.h4m
+*.tpl
+*.str
+*.bnr
+__pycache__/

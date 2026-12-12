@@ -1,0 +1,4 @@
+# CHAT 6 - Formatos de dados, TEXTO e video (JP)
+Objetivo: decifrar o conteudo do file.bin da JP (entradas "DFS\x01": compressao?), TPL, H4M, video HVQM4 (HVQM4PlayerEx.c) e, principalmente, localizar e extrair o TEXTO japones do jogo. Fatos ja verificados: bomj.str so lista nomes .plf (nao tem texto); o indice do file.bin esta no main.dol JP em 0x800f47d4 (1.211 entradas). O texto deve estar no file.bin ou nos .rel (nao verificado). Escrever extratores e um leitor de disco virtual (le direto da ISO/pasta de arquivos) para o runtime.
+Entregar: tools/ com extratores, docs/FORMATOS.md, JSON do texto extraido (com codificacao, IDs e posicao) e uma API C++ simples para abrir arquivos por caminho. Independente dos Chats 2 a 5; depende so do Chat 0.
+Anexar: file.bin da JP (completo ou 20 MB iniciais), exemplos de TPL/H4M/video, listagem da pasta JP, out/jp.json, docs/ACHADOS.md.

@@ -1,0 +1,69 @@
+# ACHADOS - Chat 0 (triagem US vs JP) - PARCIAL
+
+Status: .rel da JP lidos e medidos. Faltam a listagem das pastas e o file.bin (texto e fonte).
+
+## Verificado (nos DOLs e nos jsons enviados)
+1. out/us.json e out/jp.json batem com a saida atual do dolinfo.py (regenerados e comparados). Funcoes: JP 2.277, US 5.203.
+2. bomj.str e identico (byte a byte) nas duas versoes: so lista os .plf (c:\effect.plf ... w6.plf). NAO contem texto do jogo.
+3. Indice do file.bin lido do DOL: US 1.237 entradas (fim 134.164.480 B), JP 1.211 (fim 132.380.672 B), ambos contiguos e monotonicos.
+   1.159 das 1.211 entradas da JP tem o mesmo tamanho (alinhado + real) que uma entrada da US, na mesma ordem. Difere em 32 blocos
+   (18 substituicoes, 14 insercoes so na US): US 4,0 MB vs JP 2,2 MB nesses blocos. Inclui as entradas 4 a 6 (onde fica o indice de sons).
+   => os dados sao quase os mesmos; a US so tem entradas a mais. (Tamanho igual NAO prova conteudo igual.)
+4. O DOL da US tem centenas de nomes .cpp de logica de jogo (battle_*, gimm_*, mech_*, zako_*, bobarudera_*, bmini_*, oyabin_*...).
+   O DOL da JP tem so ~60 (task, flow, file, screen, sound, stream, memcard, eff_*...). Os dois citam /normal.rel, /battle.rel, /bobaru.rel,
+   /title.rel, /effect.rel e /w1 a /w6.rel. A JP tambem tem as mensagens do carregador ("[CodeBank] rel sync", "relOffset", OSLink).
+5. Texto em ingles: o DOL da US tem frases de jogo/debug em ASCII (ex.: dialogos de cutscene como "Are you OK? White Bomber?",
+   "Shall we start?", e mensagens de debug). 201 frases ASCII com 4+ palavras na US contra 24 na JP.
+6. Texto em japones: a heuristica Shift-JIS achou 285 trechos na JP e 72 na US, mas a maioria e ruido de dados binarios. NAO ha prova
+   de texto japones legivel no DOL da JP. Provavel que viva nos .rel ou no file.bin (nao verificado).
+
+## Chat 1 - .rel da JP (verificado em jap_rel.rar, 11 arquivos)
+7. Os 11 .rel sao OSModule versao 3 (cabecalho com align/bss_align/fix_size). IDs: effect 1, title 2, normal 3, battle 4, bobaru 5, w1..w6 = 6..11.
+   Todos tem 17 ou 18 secoes e UMA unica secao executavel (secao 1 = .text). Prolog/epilog na secao 1.
+8. Codigo (secao 1) por modulo, em bytes: normal 757.304 | battle 585.548 | w3 250.284 | w2 217.992 | w1 178.844 | w5 173.996 |
+   w4 142.628 | bobaru 90.956 | w6 51.788 | effect 46.712 | title 23.036. TOTAL dos .rel = 2.519.088 B.
+9. Soma JP: DOL (T0+T1 = 895.488 B) + .rel (2.519.088 B) = 3.414.576 B. O texto da US (T0+T1) tem 3.432.192 B. Diferenca de 17.616 B (0,5%).
+   => HIPOTESE FORTE (confirma a do item 4): o DOL da US e, em essência, o DOL + todos os .rel ligados estaticamente. Mesma ordem de grandeza
+   de codigo; a JP NAO e "4x menor". Nao verificado instrucao a instrucao: sao builds diferentes (SDK 2002 vs 2003).
+10. Relocacoes (so tipos simples): ADDR32, ADDR16_LO/HA (pares), REL24 (chamadas bl), mais DOLPHIN_SECTION/NOP/END. NAO ha ADDR14/REL14 nos modulos.
+    Cada import termina em DOLPHIN_END (conferido: todos fecham). Totais por modulo estao em out/jp_rel.json.
+11. Modulos importam uns dos outros: o normal.rel (id 3) tem relocacoes contra effect, w1..w6 e o DOL (modulo 0); w1..w6 importam do DOL e de si.
+    Ou seja, os mundos sao overlays que o normal.rel referencia, e o DOL e a base comum.
+
+## Chat 2a - decodificador PowerPC (tools/ppc.py), VERIFICADO
+12. Censo do codigo JP (DOL + 11 .rel = 853.644 palavras): 156 combinacoes (opcode, xo) distintas; addi, lwz, stw, b/bl, bc = ~60%;
+    FP (lfs/stfs/fp59/fp63) ~12%; paired singles (op 4/56/57/60/61) 5.988 palavras = 0,7%.
+13. tools/ppc.py decodifica todas elas (inclui Gekko). Validado contra powerpc-linux-gnu-objdump (-M raw, -m powerpc:750) em TODAS as palavras:
+    853.633 de 853.644 com mnemonico identico (99,999%). Diferencas (11 palavras):
+    - 8x mftb: meu decodificador aceita, objdump (perfil 750) nao. mftb existe no Gekko; sem problema esperado (nao conferido em hardware).
+    - 2x lmw em 0x800a6038 e 0x800a6068 (0xb8030000, lmw r0,0(r3)): forma invalida (rA dentro do intervalo carregado). Provavelmente dado no meio do codigo.
+    - 1x bc aceito so por mim. NAO examinado.
+14. Validacao e SO de mnemonico. Os CAMPOS (rd, ra, simm, sh/mb/me, spr, bo/bi, psq_*) foram escritos pela especificacao mas NAO conferidos um a um
+    contra o objdump. O gerador de C++ (2c) deve incluir testes de semantica.
+
+## Implicacoes para o plano
+- O recompilador pode ligar todos os modulos num unico programa (como a US ja faz), resolvendo as relocacoes na hora em que gera o C++.
+  Isso dispensa emular OSLink/OSUnlink, mas e DECISAO a confirmar no Chat 2: os modulos w1..w6 podem ter simbolos duplicados entre si
+  (overlays que nunca coexistem), o que exigiria tratar cada um num espaco de nomes separado.
+- O tamanho do trabalho de recompilacao e igual ao da US, nao 4x menor. Chat 2 e 3 continuam sendo o gargalo.
+
+## Ainda NAO verificado
+- Enderecos de carga dos .rel (o DOL os aloca em runtime; falta achar como o codigo escolhe onde carregar).
+- Se ha codigo duplicado entre os w1..w6.
+- Mapa de simbolos: .rel de jogo nao trazem nomes de funcao; so os .cpp aparecem como strings de assert.
+
+## Interpretacao (Chat 0, anterior aos .rel) (hipotese, NAO verificada)
+- O DOL da US e ~4x maior provavelmente porque inclui codigo de jogo que na JP fica nos .rel. Se for isso, a vantagem
+  "JP e 4x menor" do plano v2 desaparece: o codigo total da JP = DOL (0,9 MB) + .rel, e pode ser comparavel ao da US.
+- Na JP o recompilador precisaria tratar os .rel (carregamento e relocacao) = Chat 1. A US pode dispensar isso, mas so se os .rel da US
+  forem de fato nao usados (ela ainda cita os nomes, e a string OSLink nao aparece).
+- O texto em ingles ja esta pronto e embutido no DOL da US.
+
+## Incerto / falta verificar
+- Tamanho e conteudo dos .rel (US e JP) e quais a US realmente carrega.
+- Onde esta o texto japones da JP e sua codificacao; formato das tabelas de texto.
+- Fonte (glifos latinos na JP).
+- Se as 26 entradas a mais da US sao conteudo de jogo ou extras (logo Majesco, mindsL/R.dsp, debug).
+
+## Decisao
+Base JP DEFINITIVA (decisao do usuario). Codigo total da JP medido (item 9): ~3,4 MB, igual ao da US. Chats 2 e 3 sao o gargalo, como previsto.
