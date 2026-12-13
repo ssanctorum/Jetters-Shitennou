@@ -14,7 +14,7 @@ A versão US é só referência de texto (o inglês está embutido no main.dol d
 ## Status
 - Chat 0 (mapeamento JP): parcial. Feito: indices do file.bin, tamanho dos .rel, censo do codigo. Falta: texto japones, fonte, listagem das pastas.
 - Chat 1 (.rel): concluido para a JP (tools/relinfo.py).
-- Chat 2 (recompilador): dividido em 2a a 2e. 2a (decodificador), 2b (funcoes), 2c (inteiros) e 2d (FP escalar e paired singles) concluidos; proximo: 2e (cola).
+- Chat 2 (recompilador): dividido em 2a a 2e. 2a (decodificador), 2b (funcoes), 2c (inteiros) e 2d (FP escalar e paired singles) concluidos; 2e (cola) parcial: instrucoes de sistema e decisao de ligacao feitas; falta rodar o gerador nos 12 modulos (precisa dos dumps JP).
 - Demais chats: nao iniciados. Chat 8 (localizacao EN) tem prompt em prompts/08-localizacao-en.md.
 
 ## Ordem sugerida

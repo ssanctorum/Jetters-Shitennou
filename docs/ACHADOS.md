@@ -131,3 +131,25 @@ Nao verificado / incerto:
 - HID2.PSE/LSQE nao sao modelados: no hardware, ps_*/psq_* com isso desligado seriam instrucao ilegal; aqui executam sempre.
 - Instrucoes FP escalares de precisao simples (fadds etc., lfs) so escrevem ps0 (lfs escreve ps0 e ps1); no hardware ps1 pode ser preenchido tambem (Dolphin usa Fill). INCERTO, nao alterado.
 - dcbz_l e mcrfs nao traduzidos. Sem os dumps JP, o gerador ainda nao rodou sobre o codigo real do jogo (a contagem de funcoes 100% suportadas nao foi medida).
+
+
+## Chat 2e (parcial) - instrucoes de sistema e decisao de ligacao (2026-12-12)
+Sem os dumps JP nao foi possivel o item central do 2e (rodar o gerador nos 12 modulos e listar o que nao traduz). Feito o que nao depende deles.
+### Decisao: ligar TUDO estaticamente, um endereco unico por modulo (provisoria)
+- Base: out/jp_funcoes.json (2b) ja atribui a cada um dos 12 modulos um endereco de trabalho proprio e sem sobreposicao (rel_base 0x80200000). Tamanho residente se todos estiverem carregados: 3.329.485 B (3,2 MB;
+  codigo 2.519.088 + dados + bss), pequeno frente a RAM (24 MB) e igual em ordem de grandeza ao que a US ja faz no DOL. Nomes f_<endereco> ficam unicos, entao simbolos duplicados entre w1..w6 nao colidem.
+- O jogo carrega os .rel em runtime (mensagens "[CodeBank] rel sync"/OSLink no DOL JP). O OSLink/OSUnlink do jogo vira um stub do host (Chat 3): marca o modulo como ativo, chama o _prolog e devolve os enderecos de trabalho.
+- Contra overlays reais: exigiria call_indirect() saber qual modulo esta no endereco; o custo (3,2 MB) nao justifica.
+- NAO verificado (depende dos dumps/Chat 3): se o jogo le enderecos de secao do OSModuleInfo ou escolhe o buffer de carga e depois usa ponteiros por ele (o stub teria de devolver os de trabalho); se o OSLink do jogo
+  RESETA .data/.bss do modulo a cada recarga (overlays reiniciam estado: o host teria de recarregar a imagem de dados do .rel em cada OSLink); como os modulos chamam o DOL (relocacoes 'unres'/imports).
+### Instrucoes traduzidas
+lwbrx/lhbrx/stwbrx/sthbrx; sync, eieio, isync, dcbf/dcbi/dcbst/dcbt/dcbtst/icbi (no-op); dcbz (zera 32 B alinhados); mfmsr/mtmsr; mfsr/mtsr/mfsrin/mtsrin; mftb; mfspr/mtspr de QUALQUER SPR (os que nao tinham tratamento
+vao para c.spr[], TBL/TBU para g_tb); sc e rfi chamam syscall_(c) / rfi_(c) (ganchos do runtime, Chat 3). Cpu ganhou msr, sr[16], spr[1024].
+Testes: tools/test_gerar_sis.py, 208 casos por semente, 4 sementes, 0 falhas; unicorn como oraculo para MSR/SR/SPRG/SRR/dcbz/nops, modelo proprio para mftb e escrita de TBL/TBU (o relogio do unicorn e real).
+tools/test_gerar_cpp.py agora cobre tambem os byte-reversed: 5.200 casos, 0 falhas. Sanidade: encurtar o dcbz e errar o shift do TBU faz o teste falhar (20 e 8 casos). Regressao: fp 10.052, ps 14.420, 0 falhas.
+### Nao verificado / aberto
+- MSR/SR so guardam valor: sem excecoes, interrupcoes, EE/PR/IR/DR/POW/LE (o teste evita PR/IR/DR/LE/POW/ILE porque mudam o modo do unicorn).
+- SPRs com efeito colateral do Gekko (HID0, DEC, DMAL/DMAU/WPAR, L2CR, BATs, MMCR/PMC) so guardam valor; o PVR (287) precisa ser inicializado pelo runtime. Efeitos entram em mfspr_/mtspr_ no Chat 3.
+- dcbz_l NAO traduzido de proposito: o cache travado fica em 0xE0000000 e a mascara de 32 MB de mp() o espelharia em 0 (corrompe memoria). Precisa do mapa de memoria do Chat 3.
+- Ainda NAO traduzidos (sem dumps nao sei se o jogo usa): lwarx/stwcx., tw/twi, mcrfs, mcrxr, lswi/lswx/stswi/stswx, tlbie/tlbsync. Cada um cai em "sem traducao".
+- NAO medido: quantas funcoes dos 12 modulos ficam 100% traduzidas, nem a lista do que sobra. Este e o item que pede os dumps.

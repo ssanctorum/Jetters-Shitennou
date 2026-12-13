@@ -19,8 +19,8 @@ ARITH = {266: ('A', 'B', '0', 0), 10: ('A', 'B', '0', 1), 138: ('A', 'B', 'CA', 
 CRL = {33: '!({a} | {b})', 129: '{a} & !{b}', 193: '{a} ^ {b}', 225: '!({a} & {b})', 257: '{a} & {b}', 289: '!({a} ^ {b})', 417: '{a} | !{b}', 449: '{a} | {b}'}
 LD = {32: ('rd32', 0, 0), 33: ('rd32', 0, 1), 34: ('rd8', 0, 0), 35: ('rd8', 0, 1), 40: ('rd16', 0, 0), 41: ('rd16', 0, 1), 42: ('rd16', 1, 0), 43: ('rd16', 1, 1)}
 ST = {36: ('wr32', 0), 37: ('wr32', 1), 38: ('wr8', 0), 39: ('wr8', 1), 44: ('wr16', 0), 45: ('wr16', 1)}
-LDX = {23: ('rd32', 0, 0), 55: ('rd32', 0, 1), 87: ('rd8', 0, 0), 119: ('rd8', 0, 1), 279: ('rd16', 0, 0), 311: ('rd16', 0, 1), 343: ('rd16', 1, 0), 375: ('rd16', 1, 1)}
-STX = {151: ('wr32', 0), 183: ('wr32', 1), 215: ('wr8', 0), 247: ('wr8', 1), 407: ('wr16', 0), 439: ('wr16', 1)}
+LDX = {534: ('rd32r', 0, 0), 790: ('rd16r', 0, 0), 23: ('rd32', 0, 0), 55: ('rd32', 0, 1), 87: ('rd8', 0, 0), 119: ('rd8', 0, 1), 279: ('rd16', 0, 0), 311: ('rd16', 0, 1), 343: ('rd16', 1, 0), 375: ('rd16', 1, 1)}
+STX = {662: ('wr32r', 0), 918: ('wr16r', 0), 151: ('wr32', 0), 183: ('wr32', 1), 215: ('wr8', 0), 247: ('wr8', 1), 407: ('wr16', 0), 439: ('wr16', 1)}
 
 def load(fn, sgn, upd, D, A, addr):
     v = '%s(ea)' % fn
@@ -122,6 +122,7 @@ def gen(w, pc, lab):
     crf = (w >> 23) & 7; nx = (pc + 4) & 0xffffffff
     ea_d = ('(%s + %s)' % (ra, H(simm))) if A else H(simm)
     ea_x = ('(%s + %s)' % (ra, rb)) if A else rb
+    if w == 0x44000002: return 'syscall_(c);'
     if op == 14: return '%s = %s;' % (rd, ('%s + %s' % (ra, H(simm))) if A else H(simm))
     if op == 15: return '%s = %s;' % (rd, ('%s + %s' % (ra, H(uimm << 16))) if A else H(uimm << 16))
     if op in (12, 13): return '%s = adde(c, %s, %s, 0, true, false);%s' % (rd, ra, H(simm), ' cr0(c, %s);' % rd if op == 13 else '')
@@ -154,6 +155,15 @@ def gen(w, pc, lab):
         if xo in LDX: fn, sg, up = LDX[xo]; return load(fn, sg, up, D, A, ea_x)
         if xo in STX: fn, up = STX[xo]; return store(fn, up, D, A, ea_x)
         if xo == 19: return '%s = c.cr;' % rd
+        if xo in (598, 854, 86, 470, 54, 278, 246, 982): return ';'  # sync eieio dcbf dcbi dcbst dcbt dcbtst icbi: sem cache/ordenacao no host
+        if xo == 1014: return 'dcbz_(%s);' % ea_x
+        if xo == 83: return '%s = c.msr;' % rd
+        if xo == 146: return 'c.msr = %s;' % rd
+        if xo == 595: return '%s = c.sr[%d];' % (rd, A & 15)
+        if xo == 210: return 'c.sr[%d] = %s;' % (A & 15, rd)
+        if xo == 659: return '%s = c.sr[%s >> 28];' % (rd, rb)
+        if xo == 242: return 'c.sr[%s >> 28] = %s;' % (rb, rd)
+        if xo == 371: return '%s = mfspr_(c, %d);' % (rd, A | (B << 5))
         if xo == 144:
             crm = (w >> 12) & 0xff; m = 0
             for i in range(8):
@@ -161,7 +171,7 @@ def gen(w, pc, lab):
             return 'c.cr = (c.cr & ~%s) | (%s & %s);' % (H(m), rd, H(m))
         if xo in (339, 467):
             spr = A | (B << 5); reg = {1: 'c.xer', 8: 'c.lr', 9: 'c.ctr', 920: 'c.hid2'}.get(spr) or ('c.gqr[%d]' % (spr - 912) if 912 <= spr <= 919 else None)
-            if reg is None: return None
+            if reg is None: return ('%s = mfspr_(c, %d);' % (rd, spr)) if xo == 339 else 'mtspr_(c, %d, %s);' % (spr, rd)
             return ('%s = %s;' % (rd, reg)) if xo == 339 else ('%s = %s;' % (reg, rd))
         if x9 in ARITH or x9 in (235, 75, 11, 459, 491):
             o = 'true' if oe and x9 not in (75, 11) else 'false'
@@ -177,6 +187,8 @@ def gen(w, pc, lab):
     if op == 19:
         if xo in CRL: return 'crb_set(c, %d, %s);' % (D, CRL[xo].format(a='crb(c, %d)' % A, b='crb(c, %d)' % B))
         if xo == 0: return 'crf_set(c, %d, (c.cr >> %d) & 0xf);' % (crf, 28 - 4 * ((w >> 18) & 7))
+        if xo == 150: return ';'  # isync
+        if xo == 50: return 'rfi_(c); return;'
         if xo in (16, 528):
             lk = rc; always = (D & 0x14) == 0x14
             c_ = 'true' if always else 'cond(c, %d, %d)' % (D, A)

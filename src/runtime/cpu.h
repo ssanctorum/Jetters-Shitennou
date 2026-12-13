@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cfenv>
 // f[i] = ps0 (bits de double), p[i] = ps1 (so usado pelos paired singles, Chat 2d-ii). Compilar com -frounding-math -ffp-contract=off.
-struct Cpu { uint32_t r[32], cr, lr, ctr, xer; uint64_t f[32], p[32]; uint32_t fpscr, gqr[8], hid2; };
+struct Cpu { uint32_t r[32], cr, lr, ctr, xer; uint64_t f[32], p[32]; uint32_t fpscr, gqr[8], hid2, msr, sr[16], spr[1024]; };
 extern uint8_t* g_mem;                       // RAM; shortcut: sem MMIO/cache, espelho por mascara de 32 MB, trocar no Chat 3
 void call_indirect(Cpu& c, uint32_t addr);   // despacho por endereco (bctr/bctrl/bclrl, bla): definido no runtime (Chat 3)
 [[noreturn]] void unsupported(Cpu& c, uint32_t word);  // instrucao ainda sem traducao
@@ -159,4 +159,20 @@ inline void psq_st(Cpu& c, int s, uint32_t ea, int w, int i) {
     uint64_t v = k ? c.p[s] : c.f[s]; uint32_t a = ea + k * n;
     if (ty == 0) wr32(a, d2s_(v)); else if (n == 1) wr8(a, q_(v, ty, sc)); else wr16(a, q_(v, ty, sc));
   }
+}
+
+// ---- sistema (Chat 2e) ----
+// shortcut: MSR e SR so guardam o valor (sem excecoes, interrupcoes, traducao de endereco); SPRs sem tratamento proprio (HID0, DEC, BATs, DMA, L2CR...) idem via c.spr[].
+// Efeitos colaterais (DEC, DMAL, HID0, L2CR...) entram aqui no Chat 3, em mfspr_/mtspr_. PVR (spr 287) precisa ser inicializado pelo runtime.
+extern uint64_t g_tb;                  // time base (TBU:TBL); o runtime avanca
+void syscall_(Cpu& c);                 // sc: definido no runtime (Chat 3)
+void rfi_(Cpu& c);                     // rfi: o runtime restaura MSR/PC de SRR1/SRR0
+inline uint32_t rd32r(uint32_t a) { return __builtin_bswap32(rd32(a)); }
+inline uint32_t rd16r(uint32_t a) { return __builtin_bswap16((uint16_t)rd16(a)); }
+inline void wr32r(uint32_t a, uint32_t v) { wr32(a, __builtin_bswap32(v)); }
+inline void wr16r(uint32_t a, uint32_t v) { wr16(a, __builtin_bswap16((uint16_t)v)); }
+inline void dcbz_(uint32_t ea) { memset(mp(ea & ~31u), 0, 32); }
+inline uint32_t mfspr_(Cpu& c, int n) { return n == 268 ? (uint32_t)g_tb : n == 269 ? (uint32_t)(g_tb >> 32) : c.spr[n]; }
+inline void mtspr_(Cpu& c, int n, uint32_t v) {
+  if (n == 284) g_tb = (g_tb & ~0xffffffffull) | v; else if (n == 285) g_tb = (g_tb & 0xffffffffull) | (uint64_t)v << 32; else c.spr[n] = v;
 }

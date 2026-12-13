@@ -47,7 +47,7 @@ def casos():
                     if op in (33, 35, 41, 43, 37, 39, 45) and a == 0: continue
                     if op in (33, 35, 41, 43) and d == 4: continue
                     c.append(('mem', Df(op, d, a, off)))
-    for xo in (23, 55, 87, 119, 279, 311, 343, 375, 151, 183, 215, 247, 407, 439):
+    for xo in (23, 55, 87, 119, 279, 311, 343, 375, 151, 183, 215, 247, 407, 439, 534, 790, 662, 918):
         for d in (3, 4):
             if xo in (55, 119, 311, 375) and d == 4: continue
             c.append(('mem', X(xo, d, 4, 5)))
