@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Teste das instrucoes de sistema do gerador (Chat 2e). Sequencias curtas (escreve e le de volta) rodam no C++ gerado e no unicorn (QEMU PPC32, modo supervisor);
 compara r0-r31 e memoria. Cobre: mtmsr/mfmsr, mtsr/mfsr, mtsrin/mfsrin, mfspr/mtspr genericos (SRR0/1, SPRG0-3), dcbz, nops (sync/eieio/isync/dcb*/icbi).
-mftb/mtspr TBL/TBU NAO usam o unicorn (o relogio dele e real): o esperado vem de um modelo aqui.
+mftb/mtspr TBL/TBU e o cache travado (0xE0000000, dcbz_l) NAO usam o unicorn (relogio real; ele nao tem dcbz_l): o esperado vem de um modelo aqui.
+O cache travado tem de ser separado da RAM: escrever em 0xE00000xx nao pode aparecer em 0x000000xx (o teste zera os dois a cada caso).
 NAO cobre: sc e rfi (so chamam ganchos do runtime, Chat 3), MSR com PR/IR/DR/LE/POW/ILE (mudam o modo do unicorn), efeitos colaterais de SPRs do Gekko (HID0, DEC, DMA, L2CR).
 Requer: unicorn, g++. Uso: python3 tools/test_gerar_sis.py   (SEED=n)"""
 import sys, os, random, subprocess, tempfile
@@ -23,8 +24,18 @@ def seqs():
     for xo in (598, 854, 86, 54, 278, 246, 982, 470):
         c.append(('uni', [X(xo, 0, 4, 5) if xo not in (598, 854) else X(xo)], {}))
     c.append(('uni', [19 << 26 | 150 << 1], {}))
-    c.append(('tb', [mftb(5, 268), mftb(6, 269)], {}))
-    c.append(('tb', [mtspr(3, 284), mtspr(4, 285), mftb(5, 268), mftb(6, 269), mfspr(7, 268)], {}))
+    def tb1(r, tb0): e = list(r); e[5], e[6] = tb0 & 0xffffffff, tb0 >> 32; return e
+    def tb2(r, tb0): e = list(r); e[5], e[6], e[7] = r[3], r[4], r[3]; return e
+    c.append(('mod', [mftb(5, 268), mftb(6, 269)], {}, tb1))
+    c.append(('mod', [mtspr(3, 284), mtspr(4, 285), mftb(5, 268), mftb(6, 269), mfspr(7, 268)], {}, tb2))
+    # cache travado: stw/lwz em 0xE0000000 nao aparecem na RAM; dcbz_l zera so a linha de 32 B
+    D_ = lambda op, rd, ra, d: op << 26 | rd << 21 | ra << 16 | (d & 0xffff)
+    def lc1(r, tb0): e = list(r); e[5] = r[3]; e[6] = 0; return e
+    c.append(('mod', [D_(36, 3, 4, 0x10), D_(32, 5, 4, 0x10), D_(32, 6, 7, 0x10)], dict(r4=lambda: 0xE0000000, r7=lambda: 0), lc1))
+    def lc2(r, tb0): e = list(r); e[5] = 0; e[6] = 0; e[9] = r[3]; e[10] = r[3]; return e
+    for off in (0x2c, 0x20, 0x3f):
+        c.append(('mod', [D_(36, 3, 4, 0x20), D_(36, 3, 4, 0x3c), D_(36, 3, 4, 0x40), D_(36, 3, 4, 0x1c), 4 << 26 | 0 << 16 | 8 << 11 | 1014 << 1,
+                          D_(32, 5, 4, 0x20), D_(32, 6, 4, 0x3c), D_(32, 9, 4, 0x40), D_(32, 10, 4, 0x1c)], dict(r4=lambda: 0xE0000000, r8=lambda off=off: 0xE0000000 + off), lc2))
     return c
 def uni(ws, st):
     mu = Uc(UC_ARCH_PPC, UC_MODE_PPC32 | UC_MODE_BIG_ENDIAN); mu.mem_map(0, 0x4000)
@@ -36,7 +47,7 @@ def uni(ws, st):
 arr = lambda v: '{' + ','.join('0x%xu' % x for x in v) + '}'
 def main():
     tests = []
-    for tipo, ws, ov in seqs():
+    for tipo, ws, ov, *mod in seqs():
         for _ in range(4):
             r = [rv() for _ in range(32)]; r[4] = 0x1080 if tipo == 'uni' and ws[0] >> 1 & 0x3ff == 1014 else r[4]; mem = bytes(RNG.getrandbits(8) for _ in range(256))
             if (ws[0] >> 1) & 0x3ff in (86, 54, 278, 246, 982, 470): r[4] = 0x1080; r[5] = RNG.choice([0, 4, 0x20])
@@ -45,12 +56,9 @@ def main():
             if tipo == 'uni':
                 try: er, em = uni(ws, dict(r=r, mem=mem))
                 except UcError as e: print('unicorn recusou', [hex(w) for w in ws], e); break
-            else:
-                er = list(r); em = mem
-                if len(ws) == 2: er[5], er[6] = tb0 & 0xffffffff, tb0 >> 32
-                else: er[5], er[6], er[7] = r[3], r[4], r[3]
+            else: er = mod[0](r, tb0); em = mem
             code = ' '.join(gen(w, 0, lambda t: None) or (print('SEM TRADUCAO %08x' % w) or sys.exit(1)) for w in ws)
-            tests.append((ws, code, r, mem, er, em, tb0 if len(ws) == 2 else 0))
+            tests.append((ws, code, r, mem, er, em, tb0))
     src = ['#include <cstdio>', '#include <cstring>', '#include "runtime/cpu.h"', 'uint8_t* g_mem; uint64_t g_tb; void syscall_(Cpu&){} void rfi_(Cpu&){} void call_indirect(Cpu&, uint32_t){} [[noreturn]] void unsupported(Cpu&, uint32_t){ for(;;); }',
            'struct T { uint32_t r[32], er[32]; uint8_t m[256], em[256]; uint64_t tb; int n; uint32_t w0; };']
     for i, t in enumerate(tests): src.append('static void t%d(Cpu& c) { %s }' % (i, t[1]))
@@ -59,8 +67,8 @@ def main():
         src.append('{%s,%s,{%s},{%s},0x%xull,%d,0x%x},' % (arr(r), arr(er), ','.join(map(str, mem)), ','.join(map(str, em)), tb0, len(ws), ws[0]))
     src.append('};\nstatic void (*F[])(Cpu&) = {%s};' % ','.join('t%d' % i for i in range(len(tests))))
     src.append(r'''int main() { g_mem = new uint8_t[0x2000000](); int bad = 0, n = sizeof(T_) / sizeof(T_[0]);
-  for (int i = 0; i < n; i++) { T& t = T_[i]; Cpu c; memset(&c, 0, sizeof c); memcpy(c.r, t.r, 128); memcpy(g_mem + 0x1000, t.m, 256); g_tb = t.tb;
-    F[i](c); bool ok = !memcmp(c.r, t.er, 128) && !memcmp(g_mem + 0x1000, t.em, 256);
+  for (int i = 0; i < n; i++) { T& t = T_[i]; Cpu c; memset(&c, 0, sizeof c); memcpy(c.r, t.r, 128); memset(g_mem, 0, 0x100); memset(g_mem + 0x01c00000, 0, 0x4000); memcpy(g_mem + 0x1000, t.m, 256); g_tb = t.tb;
+    F[i](c); bool ok = !memcmp(c.r, t.er, 128) && !memcmp(g_mem + 0x1000, t.em, 256); for (int k = 0; k < 0x100; k++) if (g_mem[k]) ok = false;  // RAM baixa tem de continuar zerada
     if (!ok && bad++ < 20) { printf("FALHA caso %d word0 %08x", i, t.w0); for (int k = 0; k < 32; k++) if (c.r[k] != t.er[k]) printf(" r%d=%08x esp %08x", k, c.r[k], t.er[k]);
       for (int k = 0; k < 256; k++) if (g_mem[0x1000 + k] != t.em[k]) { printf(" mem[%d]=%02x esp %02x", k, g_mem[0x1000 + k], t.em[k]); break; } printf("\n"); } }
   printf("%d casos, %d falhas\n", n, bad); return bad != 0; }''')

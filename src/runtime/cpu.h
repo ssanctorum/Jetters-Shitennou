@@ -11,7 +11,9 @@ void call_indirect(Cpu& c, uint32_t addr);   // despacho por endereco (bctr/bctr
 [[noreturn]] void unsupported(Cpu& c, uint32_t word);  // instrucao ainda sem traducao
 constexpr uint32_t XER_SO = 0x80000000u, XER_OV = 0x40000000u, XER_CA = 0x20000000u;
 
-inline uint8_t* mp(uint32_t a) { return g_mem + (a & 0x01ffffffu); }
+// Cache travado (L2 locked cache, 16 KB em 0xE0000000): cai em 0x01c00000+ do espelho de 32 MB, faixa que a RAM real (24 MB = ate 0x01800000) nao usa. Sem desvio (cmov).
+// shortcut: o resto continua mascarado a 32 MB, incluindo o MMIO (0xCC000000 espelha em 0x0 e corromperia a RAM); roteamento do MMIO no Chat 3.
+inline uint8_t* mp(uint32_t a) { return g_mem + ((a & 0x01ffffffu) | ((a & 0xf0000000u) == 0xe0000000u ? 0x01c00000u : 0u)); }
 inline uint32_t rd8(uint32_t a)  { return *mp(a); }
 inline uint32_t rd16(uint32_t a) { return (uint32_t)mp(a)[0] << 8 | mp(a)[1]; }
 inline uint32_t rd32(uint32_t a) { return (uint32_t)mp(a)[0] << 24 | (uint32_t)mp(a)[1] << 16 | (uint32_t)mp(a)[2] << 8 | mp(a)[3]; }
@@ -92,19 +94,30 @@ inline bool pick_(uint64_t& o, uint64_t a, uint64_t b, uint64_t c3 = 0) {
   if (isnan_(a)) o = a | F_QBIT; else if (isnan_(b)) o = b | F_QBIT; else if (isnan_(c3)) o = c3 | F_QBIT; else return false;
   return true;
 }
-inline uint64_t fin_(double r, bool s) { if (s) r = (double)(float)r; uint64_t u = U_(r); return isnan_(u) ? F_QNAN : u; }
-inline uint64_t fadd_(uint64_t a, uint64_t b, bool s) { uint64_t o; if (pick_(o, a, b)) return s ? rsp_(o) : o; return fin_(D_(a) + D_(b), s); }
-inline uint64_t fsub_(uint64_t a, uint64_t b, bool s) { uint64_t o; if (pick_(o, a, b)) return s ? rsp_(o) : o; return fin_(D_(a) - D_(b), s); }
-inline uint64_t fmul_(uint64_t a, uint64_t c3, bool s) { uint64_t o; if (pick_(o, a, c3)) return s ? rsp_(o) : o; return fin_(D_(a) * D_(c3), s); }  // shortcut: sem o arredondamento de 25 bits do multiplicador de fmuls
-inline uint64_t fdiv_(uint64_t a, uint64_t b, bool s) { uint64_t o; if (pick_(o, a, b)) return s ? rsp_(o) : o; return fin_(D_(a) / D_(b), s); }
-// a*c +- b, com negacao opcional do resultado (nmadd/nmsub); shortcut: fma em double e depois float = arredondamento duplo raro em fmadds
+// Caminho rapido: calcula direto e so olha NaN se o RESULTADO for NaN (NaN em qualquer operando sempre da NaN; entrada nao-NaN so da NaN em operacao invalida: inf-inf, 0*inf, 0/0, inf/inf).
+[[gnu::noinline, gnu::cold]] inline uint64_t nan_(uint64_t a, uint64_t b, uint64_t c3, bool s) {
+  uint64_t o; if (pick_(o, a, b, c3)) return s ? rsp_(o) : o; return F_QNAN;
+}
+inline uint64_t fin_(double r, bool s) { return U_(s ? (double)(float)r : r); }  // r nunca e NaN aqui
+// Multiplicador do Gekko: nas multiplicacoes de precisao simples frC entra com 24 bits de fracao (descarta os 28 de baixo, arredonda para cima se o 1o descartado e 1). Nao afeta NaN/inf nem frA/frB.
+// Fonte: comportamento descrito pelo Dolphin e pela PR 114 do gcn-recomp (conferido por eles contra o Dolphin, NAO contra hardware aqui). Aplicado a fmuls/fmadds/fmsubs/fnmadds/fnmsubs e a todos os ps_mul*/ps_madd*.
+inline uint64_t r25_(uint64_t u) { return ((u >> 52) & 0x7ff) == 0x7ff ? u : (u & 0xfffffffff8000000ull) + (u & 0x8000000ull); }
+inline uint64_t fadd_(uint64_t a, uint64_t b, bool s) { double r = D_(a) + D_(b); if (__builtin_expect(r != r, 0)) return nan_(a, b, 0, s); return fin_(r, s); }
+inline uint64_t fsub_(uint64_t a, uint64_t b, bool s) { double r = D_(a) - D_(b); if (__builtin_expect(r != r, 0)) return nan_(a, b, 0, s); return fin_(r, s); }
+inline uint64_t fmul_(uint64_t a, uint64_t c3, bool s) { if (s) c3 = r25_(c3); double r = D_(a) * D_(c3); if (__builtin_expect(r != r, 0)) return nan_(a, c3, 0, s); return fin_(r, s); }
+inline uint64_t fdiv_(uint64_t a, uint64_t b, bool s) { double r = D_(a) / D_(b); if (__builtin_expect(r != r, 0)) return nan_(a, b, 0, s); return fin_(r, s); }
+// a*c +- b, com negacao opcional do resultado (nmadd/nmsub); shortcut: fma em double e depois float = arredondamento duplo raro em fmadds (o Dolphin faz o mesmo; hardware nao conferido)
 inline uint64_t fma_(uint64_t a, uint64_t c3, uint64_t b, bool neg, bool sub, bool s) {
-  uint64_t o; if (pick_(o, a, b, c3)) return s ? rsp_(o) : o;
-  double x = D_(a), y = sub ? -D_(b) : D_(b), r;
-  if (neg) {  // negar ANTES de arredondar (conta nos modos RN direcionados); resultado zero: o sinal e a negacao do zero do calculo sem negar
-    feclearexcept(FE_INEXACT); r = std::fma(-x, D_(c3), -y);
-    if (r == 0 && !fetestexcept(FE_INEXACT)) r = -std::fma(x, D_(c3), y);  // so zero EXATO; zero por underflow mantem o sinal do calculo negado
-  } else r = std::fma(x, D_(c3), y);
+  if (s) c3 = r25_(c3);
+  double x = D_(a), y = sub ? -D_(b) : D_(b), cc = D_(c3), r;
+  if (neg) {  // negar ANTES de arredondar (conta nos modos RN direcionados)
+    r = std::fma(-x, cc, -y);
+    if (r == 0) {  // zero EXATO tem o sinal oposto ao do calculo sem negar; zero por underflow mantem o do calculo negado
+      feclearexcept(FE_INEXACT); r = std::fma(-x, cc, -y);
+      if (r == 0 && !fetestexcept(FE_INEXACT)) r = -std::fma(x, cc, y);
+    }
+  } else r = std::fma(x, cc, y);
+  if (__builtin_expect(r != r, 0)) return nan_(a, b, c3, s);
   return fin_(r, s);
 }
 inline uint64_t fsel_(uint64_t a, uint64_t b, uint64_t c3) { return D_(a) >= 0.0 ? c3 : b; }

@@ -62,19 +62,19 @@ def genfp(w):
     elif x5 == 24 and op == 59: e = 'fres_(%s)' % f(B)
     elif op == 63 and x5 == 26: e = 'frsqrte_(%s)' % f(B)
     elif op == 63 and x5 == 23: e = 'fsel_(%s, %s, %s)' % (f(A), f(B), f(C))
-    if e: return '%s = %s;%s' % (f(D), e, cr1)
+    if e: return '%s = %s;%s%s' % (f(D), e, ' c.p[%d] = c.f[%d];' % (D, D) if op == 59 else '', cr1)  # ops single escalares preenchem ps1 (Dolphin: Fill); frsqrte so ps0
     if op == 59: return None
     if xo in (0, 32): return 'fcmp_(c, %d, %s, %s);' % (crf, f(A), f(B))
     e = {12: 'rsp_(%s)' % f(B), 14: 'fctiw_(%s, false)' % f(B), 15: 'fctiw_(%s, true)' % f(B), 40: '%s ^ F_SIGN' % f(B), 72: f(B),
          136: '%s | F_SIGN' % f(B), 264: '%s & ~F_SIGN' % f(B), 583: '0xfff8000000000000ull | c.fpscr'}.get(xo)
-    if e: return '%s = %s;%s' % (f(D), e, cr1)
+    if e: return '%s = %s;%s%s' % (f(D), e, ' c.p[%d] = c.f[%d];' % (D, D) if xo == 12 else '', cr1)  # frsp tambem preenche ps1
     if xo == 711: return 'mtfsf_(c, %d, (uint32_t)%s);%s' % ((w >> 17) & 0xff, f(B), cr1)
     if xo == 134: return 'mtfsf_(c, %d, %s);%s' % (0x80 >> crf, H((w >> 12 & 0xf) << (28 - 4 * crf)), cr1)
     if xo in (70, 38): return 'mtfsb_(c, %d, %d);%s' % (D, xo == 38, cr1)
     return None
 
 def genps(w):
-    """Paired singles (Chat 2d-ii): ps_* (op 4) e psq_* (op 4 e 56/57/60/61). None se nao suportada (dcbz_l, tipos nao mapeados)."""
+    """Paired singles (Chat 2d-ii): ps_* (op 4) e psq_* (op 4 e 56/57/60/61). None se nao suportada (tipos nao mapeados)."""
     op = w >> 26; D = (w >> 21) & 31; A = (w >> 16) & 31; B = (w >> 11) & 31; C = (w >> 6) & 31
     rc = w & 1; x5 = (w >> 1) & 31; xo = (w >> 1) & 0x3ff; crf = (w >> 23) & 7
     ra = 'c.r[%d]' % A; rb = 'c.r[%d]' % B; cr1 = ' crf_set(c, 1, (c.fpscr >> 28) & 0xf);' if rc else ''
@@ -85,6 +85,7 @@ def genps(w):
         d = sx(w, 12); ea = ('(%s + %s)' % (ra, H(d))) if A else H(d)
         return q('psq_l' if op < 58 else 'psq_st', op in (57, 61), (w >> 15) & 1, (w >> 12) & 7, ea)
     if op != 4: return None
+    if xo == 1014: return 'dcbz_(%s);' % (('(%s + %s)' % (ra, rb)) if A else rb)  # dcbz_l: com mp() a zona 0xE0000000 e separada da RAM
     if x5 in (6, 7):  # psq_lx/psq_stx/psq_lux/psq_stux: XO de 6 bits = 6, 7, 38, 39
         x6 = (w >> 1) & 0x3f
         if x6 not in (6, 7, 38, 39): return None

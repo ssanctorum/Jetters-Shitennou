@@ -13,8 +13,10 @@ from test_gerar_fp import RNG, f64, rv, uni, FX, arr
 SIGN = 1 << 63
 SC = {'fdivs': (59, 18, 'ab'), 'fsubs': (59, 20, 'ab'), 'fadds': (59, 21, 'ab'), 'fmuls': (59, 25, 'ac'), 'fmsubs': (59, 28, 'abc'), 'fmadds': (59, 29, 'abc'),
       'fnmsubs': (59, 30, 'abc'), 'fnmadds': (59, 31, 'abc'), 'fsel': (63, 23, 'abc'), 'fres': (59, 24, 'b'), 'frsqrte': (63, 26, 'b')}
+from test_gerar_fp import r25
 def scal(kind, a, b, c, rn):
     op, x5, u = SC[kind]
+    if kind in ('fmuls', 'fmsubs', 'fmadds', 'fnmsubs', 'fnmadds'): c = r25(c)  # multiplicador do Gekko: frC a 25 bits (o QEMU nao faz)
     w = op << 26 | 3 << 21 | (4 if 'a' in u else 0) << 16 | (5 if 'b' in u else 0) << 11 | (6 if 'c' in u else 0) << 6 | x5 << 1
     f = [0] * 32; f[4], f[5], f[6] = a, b, c
     return uni(w, dict(r=[0] * 32, f=f, cr=0, fpscr=rn, mem=bytes(256)))['f'][3]

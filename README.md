@@ -18,6 +18,8 @@ Estado: **Marcos 1 a 5 concluidos** + **2d (FP escalar e paired singles)** (leit
     python3 tools/ppc.py 0x7c0802a6
     python3 tools/validar_ppc.py jap_main.dol pasta_dos_rel/    # requer binutils-powerpc-linux-gnu (objdump)
 
+Build do C++ gerado: -O2 -frounding-math -ffp-contract=off (e -mfma se o alvo tiver FMA); sem isso o FP nao bate com os testes.
+
 ## Achados (detalhes e verificacao em docs/ACHADOS.md)
 | | US (main_1.dol) | JP (main.dol) |
 |---|---|---|

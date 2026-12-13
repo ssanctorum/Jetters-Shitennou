@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Teste de semantica do gerador FP escalar (Chat 2d): cada instrucao roda no C++ gerado e no unicorn (QEMU PPC32) com estados aleatorios
 (especiais: +-0, inf, NaN/sNaN, denormais, limites de single e de int32). Compara f0-f31, r0-r31, CR, memoria e FPSCR.RN
-(FPSCR.FPCC tambem nos fcmp*). NAO compara: flags de excecao do FPSCR (nao modeladas), bits altos de fctiw/fctiwz/mffs (indefinidos),
+(FPSCR.FPCC tambem nos fcmp*). Multiplicacoes single (fmuls/fmadds/...): o QEMU nao arredonda frC a 25 bits (o Gekko sim), entao o oraculo roda a instrucao com frC ja arredondado, em registradores copiados (isso desfaz aliasing).
+ps1: confere o preenchimento (Fill) das ops single escalares, frsp e lfs*. NAO compara: flags de excecao do FPSCR (nao modeladas), bits altos de fctiw/fctiwz/mffs (indefinidos),
 CR1 quando o QEMU levanta excecao. NAO cobre paired singles (o unicorn nao os tem). Requer: pip install unicorn; g++.
 Uso: python3 tools/test_gerar_fp.py"""
 import sys, os, random, struct, subprocess, tempfile
@@ -52,7 +53,7 @@ def casos():
         for d in (3, 4): c.append(('mem', 31 << 26 | d << 21 | 4 << 16 | 5 << 11 | xo << 1))
     return c
 def estado(w, tipo):
-    s = dict(r=[rv() for _ in range(32)], f=[f64() for _ in range(32)], cr=rv(), fpscr=RNG.choice([0, 0, 0, 0, 1, 2, 3]), mem=bytes(RNG.getrandbits(8) for _ in range(256)))
+    s = dict(r=[rv() for _ in range(32)], f=[f64() for _ in range(32)], p=[f64() for _ in range(32)], cr=rv(), fpscr=RNG.choice([0, 0, 0, 0, 1, 2, 3]), mem=bytes(RNG.getrandbits(8) for _ in range(256)))
     if tipo == 'mem': s['r'][4] = 0x1080; s['r'][5] = RNG.choice([0, 4, 0x20, 0x70])
     if w >> 26 == 63 and (w >> 1) & 0x3ff == 711: s['f'][4] = RNG.getrandbits(32)
     return s
@@ -64,14 +65,28 @@ def uni(w, st):
     mu.emu_start(0x100, 0x104, count=1)
     return dict(r=[mu.reg_read(UC_PPC_REG_0 + i) for i in range(32)], f=[mu.reg_read(UC_PPC_REG_FPR0 + i) for i in range(32)],
                 cr=mu.reg_read(UC_PPC_REG_CR), fpscr=mu.reg_read(UC_PPC_REG_FPSCR), mem=bytes(mu.mem_read(0x1000, 256)))
+MULK = (25, 28, 29, 30, 31)
+r25 = lambda u: u if (u >> 52) & 0x7ff == 0x7ff else ((u & 0xfffffffff8000000) + (u & 0x8000000)) & 0xffffffffffffffff
+def oracle(w, st):
+    op = w >> 26; x5 = (w >> 1) & 31
+    if op != 59 or x5 not in MULK: return uni(w, st)
+    A, B, C, D = (w >> 16) & 31, (w >> 11) & 31, (w >> 6) & 31, (w >> 21) & 31
+    f = list(st['f']); f[10], f[11], f[12] = f[A], f[B], r25(f[C]); s2 = dict(st); s2['f'] = f
+    e = uni(op << 26 | 13 << 21 | 10 << 16 | (0 if x5 == 25 else 11) << 11 | 12 << 6 | x5 << 1 | (w & 1), s2)
+    ef = list(st['f']); ef[D] = e['f'][13]; e['f'] = ef; return e
+def fill(w):  # ops que escrevem ps0 e ps1 (Dolphin: Fill)
+    op = w >> 26; x5 = (w >> 1) & 31; xo = (w >> 1) & 0x3ff
+    return op in (48, 49) or (op == 31 and xo in (535, 567)) or (op == 59 and x5 in (18, 20, 21, 24, 25, 28, 29, 30, 31)) or (op == 63 and xo == 12)
 arr = lambda v: '{' + ','.join('0x%xull' % x for x in v) + '}'
 def main():
     tests = []; ign = 0
     for tipo, w in casos():
         for _ in range(40 if tipo != 'mem' else 6):
             st = estado(w, tipo)
-            try: e = uni(w, st)
+            try: e = oracle(w, st)
             except UcError as ex: print('unicorn recusou %08x: %s' % (w, ex)); break
+            e['p'] = list(st['p']); d0 = (w >> 21) & 31
+            if fill(w): e['p'][d0] = e['f'][d0]
             code = gen(w, 0x104, lambda t: None)
             if code is None: print('SEM TRADUCAO %08x' % w); sys.exit(1)
             crm = 0xffffffff
@@ -79,21 +94,22 @@ def main():
             d = (w >> 21) & 31; fm = 0xffffffff if tipo != 'low' else 0
             tests.append((w, tipo, code, st, e, crm, d, 0xf003 if tipo == 'cmp' else 3, fm))
     src = ['#include <cstdio>', '#include <cstring>', '#include "runtime/cpu.h"', 'uint8_t* g_mem; void call_indirect(Cpu&, uint32_t){} [[noreturn]] void unsupported(Cpu&, uint32_t){ for(;;); }',
-           'struct T { uint32_t w; uint32_t r[32]; uint64_t f[32]; uint32_t cr, fpscr; uint32_t er[32]; uint64_t ef[32]; uint32_t ecr, efpscr, crm, fpm, hi; int d, b; uint8_t m[256], em[256]; };']
+           'struct T { uint32_t w; uint32_t r[32]; uint64_t f[32]; uint32_t cr, fpscr; uint32_t er[32]; uint64_t ef[32]; uint32_t ecr, efpscr, crm, fpm, hi; int d, b; uint8_t m[256], em[256]; uint64_t p[32], ep[32]; };']
     for i, t in enumerate(tests): src.append('static void t%d(Cpu& c) { %s }' % (i, t[2]))
     src.append('static T T_[] = {')
     for w, tipo, code, st, e, crm, d, fpm, fm in tests:
-        src.append('{0x%x,%s,%s,0x%x,0x%x,%s,%s,0x%x,0x%x,0x%x,0x%x,0x%x,%d,%d,{%s},{%s}},' % (w, arr(st['r']), arr(st['f']), st['cr'], st['fpscr'], arr(e['r']), arr(e['f']), e['cr'], e['fpscr'], crm, fpm, fm, d, (w >> 11) & 31 if (w >> 1) & 0x3ff in (14, 15) and w >> 26 == 63 else -1, ','.join(map(str, st['mem'])), ','.join(map(str, e['mem']))))
+        src.append('{0x%x,%s,%s,0x%x,0x%x,%s,%s,0x%x,0x%x,0x%x,0x%x,0x%x,%d,%d,{%s},{%s},%s,%s},' % (w, arr(st['r']), arr(st['f']), st['cr'], st['fpscr'], arr(e['r']), arr(e['f']), e['cr'], e['fpscr'], crm, fpm, fm, d, (w >> 11) & 31 if (w >> 1) & 0x3ff in (14, 15) and w >> 26 == 63 else -1, ','.join(map(str, st['mem'])), ','.join(map(str, e['mem'])), arr(st['p']), arr(e['p'])))
     src.append('};\nstatic void (*F[])(Cpu&) = {%s};' % ','.join('t%d' % i for i in range(len(tests))))
     src.append(r'''int main() { g_mem = new uint8_t[0x2000000](); int bad = 0, n = sizeof(T_) / sizeof(T_[0]);
-  for (int i = 0; i < n; i++) { T& t = T_[i]; Cpu c; memcpy(c.r, t.r, 128); memcpy(c.f, t.f, 256); memset(c.p, 0, 256); c.cr = t.cr; c.lr = c.ctr = c.xer = 0; c.fpscr = t.fpscr; fp_rn(c); memcpy(g_mem + 0x1000, t.m, 256);
+  for (int i = 0; i < n; i++) { T& t = T_[i]; Cpu c; memcpy(c.r, t.r, 128); memcpy(c.f, t.f, 256); memcpy(c.p, t.p, 256); c.cr = t.cr; c.lr = c.ctr = c.xer = 0; c.fpscr = t.fpscr; fp_rn(c); memcpy(g_mem + 0x1000, t.m, 256);
     F[i](c); fesetround(FE_TONEAREST);
-    bool ok = !memcmp(c.r, t.er, 128) && (c.cr & t.crm) == (t.ecr & t.crm) && (c.fpscr & t.fpm) == (t.efpscr & t.fpm) && !memcmp(g_mem + 0x1000, t.em, 256);
+    bool ok = !memcmp(c.r, t.er, 128) && (c.cr & t.crm) == (t.ecr & t.crm) && (c.fpscr & t.fpm) == (t.efpscr & t.fpm) && !memcmp(g_mem + 0x1000, t.em, 256) && !memcmp(c.p, t.ep, 256);
     int bk = -1; for (int k = 0; k < 32; k++) { uint64_t m = (k == t.d && !t.hi) ? 0xffffffffull : ~0ull; if ((c.f[k] & m) != (t.ef[k] & m)) {
       bool ov = k == t.d && t.b >= 0 && !(t.f[t.b] >> 63) && !isnan_(t.f[t.b]) && (c.f[k] & m) == 0x7fffffffull && (t.ef[k] & m) == 0x80000000ull;  // fctiw: overflow positivo
       if (!ov) { ok = false; bk = k; } } }
     if (!ok && bad++ < 25) { printf("FALHA caso %d word %08x rn=%u", i, t.w, t.fpscr & 3); for (int k = 0; k < 32; k++) if (c.f[k] != t.ef[k] && k == bk) printf(" f%d=%016llx esp %016llx (entrada f3=%016llx f4=%016llx f5=%016llx f6=%016llx)", k, (unsigned long long)c.f[k], (unsigned long long)t.ef[k], (unsigned long long)t.f[3], (unsigned long long)t.f[4], (unsigned long long)t.f[5], (unsigned long long)t.f[6]);
       if (memcmp(g_mem + 0x1000, t.em, 256)) for (int k = 0; k < 256; k++) if (g_mem[0x1000 + k] != t.em[k]) { printf(" mem[%d]=%02x esp %02x (f_src=%016llx f3=%016llx f4=%016llx)", k, g_mem[0x1000 + k], t.em[k], (unsigned long long)t.f[(t.w >> 21) & 31], (unsigned long long)t.f[3], (unsigned long long)t.f[4]); break; }
+      for (int k = 0; k < 32; k++) if (c.p[k] != t.ep[k]) printf(" p%d=%016llx esp %016llx", k, (unsigned long long)c.p[k], (unsigned long long)t.ep[k]);
       if ((c.cr & t.crm) != (t.ecr & t.crm)) printf(" cr=%08x esp %08x", c.cr, t.ecr); if ((c.fpscr & t.fpm) != (t.efpscr & t.fpm)) printf(" fpscr=%08x esp %08x", c.fpscr, t.efpscr); printf("\n"); } }
   printf("%d casos, %d falhas\n", n, bad); return bad != 0; }''')
     d = tempfile.mkdtemp(); f = os.path.join(d, 't.cpp'); open(f, 'w').write('\n'.join(src))

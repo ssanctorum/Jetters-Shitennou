@@ -112,7 +112,7 @@ Nao verificado / divergencias conhecidas:
 - fctiw/fctiwz com overflow POSITIVO: o QEMU devolve 0x80000000; o gerador devolve 0x7fffffff (arquitetura/Dolphin). Teste aceita so esse caso. Bits altos de fctiw/mffs sao indefinidos (usado 0xfff80000).
 - fres/frsqrte: o hardware usa estimativa de tabela (~12 bits); aqui sai o valor exato (igual ao QEMU), entao NAO bate bit a bit com o hardware. O teste so prova que bate com o QEMU.
 - FPSCR: so RN e FPCC (fcmp*) e o que mtfsf/mtfsb escrevem; flags de excecao (FX/OX/UX/ZX/XX/VX*) NAO sao atualizadas pela aritmetica, logo CR1 com Rc=1 so reflete o que o guest escreveu. O teste mascara CR1 nos casos Rc=1 em que o QEMU levanta excecao (2.447 casos por semente, medido).
-- fmuls/fmadds: o multiplicador do Gekko arredonda frC a 25 bits (visto no Dolphin); NAO implementado. fmadds faz fma em double e depois float (arredondamento duplo raro).
+- fmuls/fmadds: o arredondamento de frC a 25 bits foi implementado no 2e (ver la). fmadds faz fma em double e depois float (arredondamento duplo raro; o Dolphin faz igual, hardware nao conferido).
 - Prioridade de NaN entre operandos (A, B, C) bate com o QEMU; nao conferida em hardware. lfs duplica o valor em ps1 (segue o 750CL/Dolphin; nao testavel no unicorn).
 - Nao traduzidos: mcrfs, fsqrt (nao existe no Gekko), paired singles (op 4, psq_*; Chat 2d-ii, precisa de modelo de referencia proprio porque o unicorn nao tem ps_*), dcbz_l.
 
@@ -129,7 +129,7 @@ Nao verificado / incerto:
 - Tipos de GQR reservados (1-3): o gerador chama unsupported() (hardware desconhecido). NaN em quantizacao inteira: convencao minha (vira o minimo do tipo), nao conferida.
 - ps_res/ps_rsqrte: valor exato, nao a estimativa de tabela do hardware (igual ao fres/frsqrte do 2d-i); ps_rsqrte com RN != 0 e psq_* com RN != 0 nao testados.
 - HID2.PSE/LSQE nao sao modelados: no hardware, ps_*/psq_* com isso desligado seriam instrucao ilegal; aqui executam sempre.
-- Instrucoes FP escalares de precisao simples (fadds etc., lfs) so escrevem ps0 (lfs escreve ps0 e ps1); no hardware ps1 pode ser preenchido tambem (Dolphin usa Fill). INCERTO, nao alterado.
+- (resolvido no 2e) As ops FP escalares de precisao simples passaram a preencher ps1, como o Dolphin (Fill).
 - dcbz_l e mcrfs nao traduzidos. Sem os dumps JP, o gerador ainda nao rodou sobre o codigo real do jogo (a contagem de funcoes 100% suportadas nao foi medida).
 
 
@@ -150,6 +150,23 @@ tools/test_gerar_cpp.py agora cobre tambem os byte-reversed: 5.200 casos, 0 falh
 ### Nao verificado / aberto
 - MSR/SR so guardam valor: sem excecoes, interrupcoes, EE/PR/IR/DR/POW/LE (o teste evita PR/IR/DR/LE/POW/ILE porque mudam o modo do unicorn).
 - SPRs com efeito colateral do Gekko (HID0, DEC, DMAL/DMAU/WPAR, L2CR, BATs, MMCR/PMC) so guardam valor; o PVR (287) precisa ser inicializado pelo runtime. Efeitos entram em mfspr_/mtspr_ no Chat 3.
-- dcbz_l NAO traduzido de proposito: o cache travado fica em 0xE0000000 e a mascara de 32 MB de mp() o espelharia em 0 (corrompe memoria). Precisa do mapa de memoria do Chat 3.
+- (resolvido, ver abaixo) dcbz_l e o cache travado: mp() agora separa 0xE0000000 da RAM.
 - Ainda NAO traduzidos (sem dumps nao sei se o jogo usa): lwarx/stwcx., tw/twi, mcrfs, mcrxr, lswi/lswx/stswi/stswx, tlbie/tlbsync. Cada um cai em "sem traducao".
 - NAO medido: quantas funcoes dos 12 modulos ficam 100% traduzidas, nem a lista do que sobra. Este e o item que pede os dumps.
+
+### Chat 2e (continuacao) - compatibilidade com o hardware e desempenho (2026-12-12)
+Criterio pedido: maior compatibilidade com o Gekko real e codigo rapido. Referencias de comportamento: Dolphin (Interpreter_FloatingPoint.cpp) e a PR 114 do gcn-recomp. NENHUMA foi conferida contra hardware aqui; os testes usam o unicorn (QEMU) como oraculo independente onde ele serve.
+Feito:
+- Cache travado (16 KB em 0xE0000000): mp() agora o manda para 0x01c00000+ do espelho de 32 MB (faixa que a RAM de 24 MB nao usa), sem desvio (cmov). dcbz_l traduzido (zera 32 B). Teste: escrever em 0xE00000xx nao aparece em 0x000000xx;
+  dcbz_l zera so a linha de 32 B. Sem o mapeamento o teste falha (16 casos).
+- Multiplicador de precisao simples: frC entra com 24 bits de fracao (descarta os 28 de baixo, arredonda para cima se o 1o descartado e 1; NaN/inf intactos). Vale para fmuls/fmadds/fmsubs/fnmadds/fnmsubs e todos os ps_mul*/ps_madd*.
+  Atencao: o Dolphin (interpretador) aplica so no fmuls; a PR do gcn-recomp (com base no Cemu) e o JIT do Dolphin aplicam a todas as multiplicacoes single. Segui a regra ampla. Se um jogo divergir em fmadds, este e o primeiro suspeito.
+- ps1: fadds/fsubs/fmuls/fdivs/fmadds/fmsubs/fnmadds/fnmsubs/fres/frsp preenchem ps0 e ps1 (Dolphin: Fill); frsqrte e as ops de precisao dupla so ps0. Antes o teste nem olhava ps1; agora confere.
+- Desempenho (microbenchmark, -O2): fadds 1,8 -> 0,83 ns (2,1x), fmuls 1,7 -> 1,12 ns (1,5x, ja com o arredondamento extra), fnmadds 84 -> 2,6 ns (32x: o feclearexcept saiu do caminho comum), fdiv e fmadds iguais.
+  Como: o resultado e calculado direto e NaN so e tratado se o RESULTADO for NaN (equivalente: NaN em operando sempre da NaN). Flags de build recomendadas: -O2 -frounding-math -ffp-contract=off, e -mfma quando o alvo tiver FMA (fmadds 2,0 -> 1,5 ns; resultado identico).
+Testes (todos 0 falhas): fp 10.052 casos x 7 sementes, ps 14.420, inteiros 5.200, sistema 224. Mutacoes que o teste pega: tirar r25 de fmul_ (16 casos), de fma_ (34), truncar em vez de arredondar (38), tirar o Fill de ps1 (3.572).
+Continua NAO resolvido:
+- fres/frsqrte/ps_res/ps_rsqrte: o hardware usa estimativa por tabela (2 tabelas de 32 entradas no 750); aqui sai o valor exato. NAO consegui uma fonte primaria das tabelas (o espelho do Dolphin caiu em verificacao anti-robo e o arquivo do Cemu
+  nao foi encontrado) e nao escrevi valores de memoria. Para fechar: enviar o link do arquivo com as tabelas (Cemu ou Dolphin FloatUtils.cpp). Licencas: Cemu e MPL-2.0 e Dolphin e GPL-2.0+; decidir a licenca do repo antes de copiar dados deles.
+- MMIO: 0xCC000000 ainda espelha em 0x0 e corromperia a RAM. Roteamento no Chat 3 (precisa de ganchos por acesso, nao so de mascara).
+- Flags de excecao do FPSCR e o modo nao-IEEE (NI, que zera denormais) nao sao modelados: modelar custa um fetestexcept por operacao e so importa se o jogo ler FPSCR/CR1 de FP.
