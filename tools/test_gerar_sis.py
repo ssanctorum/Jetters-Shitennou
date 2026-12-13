@@ -3,6 +3,7 @@
 compara r0-r31 e memoria. Cobre: mtmsr/mfmsr, mtsr/mfsr, mtsrin/mfsrin, mfspr/mtspr genericos (SRR0/1, SPRG0-3), dcbz, nops (sync/eieio/isync/dcb*/icbi).
 mftb/mtspr TBL/TBU e o cache travado (0xE0000000, dcbz_l) NAO usam o unicorn (relogio real; ele nao tem dcbz_l): o esperado vem de um modelo aqui.
 O cache travado tem de ser separado da RAM: escrever em 0xE00000xx nao pode aparecer em 0x000000xx (o teste zera os dois a cada caso).
+tw/twi: o trap aparece no unicorn como UC_ERR_EXCEPTION; o esperado e 'trap_ chamado' <=> excecao (todas as 32 combinacoes de TO x operandos de borda).
 NAO cobre: sc e rfi (so chamam ganchos do runtime, Chat 3), MSR com PR/IR/DR/LE/POW/ILE (mudam o modo do unicorn), efeitos colaterais de SPRs do Gekko (HID0, DEC, DMA, L2CR).
 Requer: unicorn, g++. Uso: python3 tools/test_gerar_sis.py   (SEED=n)"""
 import sys, os, random, subprocess, tempfile
@@ -13,6 +14,7 @@ from unicorn.ppc_const import *
 RNG = random.Random(int(os.environ.get('SEED', 77))); rv = lambda: RNG.getrandbits(32)
 X = lambda xo, D=0, A=0, B=0: 31 << 26 | D << 21 | A << 16 | B << 11 | xo << 1
 mfspr = lambda D, n: X(339, D, n & 31, n >> 5); mtspr = lambda S, n: X(467, S, n & 31, n >> 5); mftb = lambda D, n: X(371, D, n & 31, n >> 5)
+EDGE = [0, 1, 5, 0xfffe, 0xffff, 0x7fff, 0x8000, 0x7fffffff, 0x80000000, 0xffffffff, 0xfffffffb, 0x80000001]
 MSR_OK = 0x8000 | 0x1000 | 0x2000 | 0x0800 | 0x0100 | 0x0002  # EE ME FP FE0 FE1 RI
 def seqs():
     c = []
@@ -24,6 +26,9 @@ def seqs():
     for xo in (598, 854, 86, 54, 278, 246, 982, 470):
         c.append(('uni', [X(xo, 0, 4, 5) if xo not in (598, 854) else X(xo)], {}))
     c.append(('uni', [19 << 26 | 150 << 1], {}))
+    for to in range(32):
+        c.append(('trap', [X(4, to, 3, 4)], dict(r3=lambda: RNG.choice(EDGE), r4=lambda: RNG.choice(EDGE))))
+        c.append(('trap', [3 << 26 | to << 21 | 3 << 16 | (RNG.choice([0, 1, 5, 0xffff, 0x8000, 0x7fff]) & 0xffff)], dict(r3=lambda: RNG.choice(EDGE))))
     def tb1(r, tb0): e = list(r); e[5], e[6] = tb0 & 0xffffffff, tb0 >> 32; return e
     def tb2(r, tb0): e = list(r); e[5], e[6], e[7] = r[3], r[4], r[3]; return e
     c.append(('mod', [mftb(5, 268), mftb(6, 269)], {}, tb1))
@@ -53,22 +58,28 @@ def main():
             if (ws[0] >> 1) & 0x3ff in (86, 54, 278, 246, 982, 470): r[4] = 0x1080; r[5] = RNG.choice([0, 4, 0x20])
             for k, f in ov.items(): r[int(k[1:])] = f()
             tb0 = RNG.getrandbits(64)
-            if tipo == 'uni':
+            trapped = 0
+            if tipo == 'trap':
+                try: er, em = uni(ws, dict(r=r, mem=mem))
+                except UcError as e:
+                    if 'EXCEPTION' not in str(e): print('unicorn recusou', [hex(w) for w in ws], e); break
+                    er, em, trapped = list(r), mem, 1
+            elif tipo == 'uni':
                 try: er, em = uni(ws, dict(r=r, mem=mem))
                 except UcError as e: print('unicorn recusou', [hex(w) for w in ws], e); break
             else: er = mod[0](r, tb0); em = mem
             code = ' '.join(gen(w, 0, lambda t: None) or (print('SEM TRADUCAO %08x' % w) or sys.exit(1)) for w in ws)
-            tests.append((ws, code, r, mem, er, em, tb0))
-    src = ['#include <cstdio>', '#include <cstring>', '#include "runtime/cpu.h"', 'uint8_t* g_mem; uint64_t g_tb; void syscall_(Cpu&){} void rfi_(Cpu&){} void call_indirect(Cpu&, uint32_t){} [[noreturn]] void unsupported(Cpu&, uint32_t){ for(;;); }',
-           'struct T { uint32_t r[32], er[32]; uint8_t m[256], em[256]; uint64_t tb; int n; uint32_t w0; };']
+            tests.append((ws, code, r, mem, er, em, tb0, trapped))
+    src = ['#include <cstdio>', '#include <cstring>', '#include "runtime/cpu.h"', 'uint8_t* g_mem; uint64_t g_tb; int g_trap; void trap_(Cpu&){ g_trap++; } void syscall_(Cpu&){} void rfi_(Cpu&){} void call_indirect(Cpu&, uint32_t){} [[noreturn]] void unsupported(Cpu&, uint32_t){ for(;;); }',
+           'struct T { uint32_t r[32], er[32]; uint8_t m[256], em[256]; uint64_t tb; int n; uint32_t w0; int etrap; };']
     for i, t in enumerate(tests): src.append('static void t%d(Cpu& c) { %s }' % (i, t[1]))
     src.append('static T T_[] = {')
-    for ws, code, r, mem, er, em, tb0 in tests:
-        src.append('{%s,%s,{%s},{%s},0x%xull,%d,0x%x},' % (arr(r), arr(er), ','.join(map(str, mem)), ','.join(map(str, em)), tb0, len(ws), ws[0]))
+    for ws, code, r, mem, er, em, tb0, trapped in tests:
+        src.append('{%s,%s,{%s},{%s},0x%xull,%d,0x%x,%d},' % (arr(r), arr(er), ','.join(map(str, mem)), ','.join(map(str, em)), tb0, len(ws), ws[0], trapped))
     src.append('};\nstatic void (*F[])(Cpu&) = {%s};' % ','.join('t%d' % i for i in range(len(tests))))
     src.append(r'''int main() { g_mem = new uint8_t[0x2000000](); int bad = 0, n = sizeof(T_) / sizeof(T_[0]);
-  for (int i = 0; i < n; i++) { T& t = T_[i]; Cpu c; memset(&c, 0, sizeof c); memcpy(c.r, t.r, 128); memset(g_mem, 0, 0x100); memset(g_mem + 0x01c00000, 0, 0x4000); memcpy(g_mem + 0x1000, t.m, 256); g_tb = t.tb;
-    F[i](c); bool ok = !memcmp(c.r, t.er, 128) && !memcmp(g_mem + 0x1000, t.em, 256); for (int k = 0; k < 0x100; k++) if (g_mem[k]) ok = false;  // RAM baixa tem de continuar zerada
+  for (int i = 0; i < n; i++) { T& t = T_[i]; Cpu c; memset(&c, 0, sizeof c); memcpy(c.r, t.r, 128); memset(g_mem, 0, 0x100); memset(g_mem + 0x01c00000, 0, 0x4000); memcpy(g_mem + 0x1000, t.m, 256); g_tb = t.tb; g_trap = 0;
+    F[i](c); bool ok = g_trap == t.etrap && !memcmp(c.r, t.er, 128) && !memcmp(g_mem + 0x1000, t.em, 256); for (int k = 0; k < 0x100; k++) if (g_mem[k]) ok = false;  // RAM baixa tem de continuar zerada
     if (!ok && bad++ < 20) { printf("FALHA caso %d word0 %08x", i, t.w0); for (int k = 0; k < 32; k++) if (c.r[k] != t.er[k]) printf(" r%d=%08x esp %08x", k, c.r[k], t.er[k]);
       for (int k = 0; k < 256; k++) if (g_mem[0x1000 + k] != t.em[k]) { printf(" mem[%d]=%02x esp %02x", k, g_mem[0x1000 + k], t.em[k]); break; } printf("\n"); } }
   printf("%d casos, %d falhas\n", n, bad); return bad != 0; }''')

@@ -151,8 +151,8 @@ tools/test_gerar_cpp.py agora cobre tambem os byte-reversed: 5.200 casos, 0 falh
 - MSR/SR so guardam valor: sem excecoes, interrupcoes, EE/PR/IR/DR/POW/LE (o teste evita PR/IR/DR/LE/POW/ILE porque mudam o modo do unicorn).
 - SPRs com efeito colateral do Gekko (HID0, DEC, DMAL/DMAU/WPAR, L2CR, BATs, MMCR/PMC) so guardam valor; o PVR (287) precisa ser inicializado pelo runtime. Efeitos entram em mfspr_/mtspr_ no Chat 3.
 - (resolvido, ver abaixo) dcbz_l e o cache travado: mp() agora separa 0xE0000000 da RAM.
-- Ainda NAO traduzidos (sem dumps nao sei se o jogo usa): lwarx/stwcx., tw/twi, mcrfs, mcrxr, lswi/lswx/stswi/stswx, tlbie/tlbsync. Cada um cai em "sem traducao".
-- NAO medido: quantas funcoes dos 12 modulos ficam 100% traduzidas, nem a lista do que sobra. Este e o item que pede os dumps.
+- (resolvido na conclusao do 2e, abaixo) lwarx/stwcx., mcrfs, mcrxr, lsw*/stsw*, tlbie: o jogo NAO as usa (0 ocorrencias nos 12 modulos); tw/twi foi traduzido.
+- (medido na conclusao do 2e, abaixo) cobertura dos 12 modulos.
 
 ### Chat 2e (continuacao) - compatibilidade com o hardware e desempenho (2026-12-12)
 Criterio pedido: maior compatibilidade com o Gekko real e codigo rapido. Referencias de comportamento: Dolphin (Interpreter_FloatingPoint.cpp) e a PR 114 do gcn-recomp. NENHUMA foi conferida contra hardware aqui; os testes usam o unicorn (QEMU) como oraculo independente onde ele serve.
@@ -170,3 +170,32 @@ Continua NAO resolvido:
   nao foi encontrado) e nao escrevi valores de memoria. Para fechar: enviar o link do arquivo com as tabelas (Cemu ou Dolphin FloatUtils.cpp). Licencas: Cemu e MPL-2.0 e Dolphin e GPL-2.0+; decidir a licenca do repo antes de copiar dados deles.
 - MMIO: 0xCC000000 ainda espelha em 0x0 e corromperia a RAM. Roteamento no Chat 3 (precisa de ganchos por acesso, nao so de mascara).
 - Flags de excecao do FPSCR e o modo nao-IEEE (NI, que zera denormais) nao sao modelados: modelar custa um fetestexcept por operacao e so importa se o jogo ler FPSCR/CR1 de FP.
+
+
+## Chat 2e (conclusao) - gerador nos 12 modulos, ligacao e saltos indiretos (2026-12-13)
+Dumps recebidos (main.dol + 11 .rel da JP) e usados fora do repositorio (/home/claude/dumps_jp; o .gitignore ja bloqueia *.dol/*.rel).
+### Os dumps sao os que o repo ja tinha extraido
+Rodando dolinfo, relinfo e funcoes sobre eles: out/jp.json e out/jp_funcoes.json saem IDENTICOS aos versionados (8.917 funcoes, 853.644 palavras de codigo) e out/jp_rel.json identico exceto o campo 'arquivo' (caminho).
+NAO verificado: hash/CRC contra um dump de referencia (o repo nao registra hash); so que concordam com o que o repo ja havia lido.
+### Cobertura do gerador (tools/censo_gerar.py -> out/censo_2e.json)
+- 8.917 de 8.917 funcoes (100%) e 847.130 de 847.130 palavras tem traducao; nenhuma sai como unsupported(). Antes do tw/twi eram 8.915: as 2 palavras faltantes eram `twui r0,0` (trap incondicional, TO=31) em main 0x800a5fc0 e 0x800a5fd0.
+- tw/twi traduzidos (condicao completa de TO; gancho trap_(c)). tools/test_gerar_sis.py: 480 casos (256 de trap: 32 valores de TO x operandos de borda; o oraculo e a excecao do unicorn), 0 falhas; trocar < por > faz 43 falhar, signed no lugar de unsigned faz 19 falhar.
+- "Traduz" quer dizer que gen() devolve codigo para a palavra; a correcao semantica segue coberta so pelos testes por instrucao (unicorn/modelos), nao por execucao do jogo.
+### Ligacao estatica: compila, liga e a tabela de despacho valida (tools/gerar_tudo.py)
+- Gera decl.h, um .cpp por modulo e despacho.cpp (tabela endereco->funcao). C++ total ~48 MB (main 12,5 MB, normal 10,5, battle 8,3...); fica FORA do repositorio.
+- Os 12 modulos + despacho compilam com g++ -std=c++17 -frounding-math -ffp-contract=off: 0 erros e 0 avisos (-fsyntax-only em ~10 s; objetos -O0 em ~50 s com 2 nucleos). Plantei um erro numa copia para confirmar que a checagem de fato le o arquivo.
+- Link com ganchos minimos (g_mem, g_tb, unsupported, syscall_, rfi_, trap_) + src/runtime/dispatch.cpp: binario de 28 MB, 0 simbolos indefinidos, 0 duplicados. Teste do despacho: 8.917 entradas, ordenadas, sem duplicata, nao nulas, alinhadas; a busca binaria acha cada funcao na propria posicao.
+- Chamadas diretas entre modulos: 0 apontam para um endereco que nao seja inicio de funcao conhecida (todas resolvem).
+### Saltos indiretos
+- 1.198 chamadas indiretas (bctrl etc.) -> call_indirect(c, alvo) -> busca binaria em g_funcs. Alvo que nao e inicio de funcao chama unsupported(c, alvo) (o runtime decide; NAO sei se acontece).
+- 259 bctr sem link: 255 sao tabelas de salto do CodeWarrior (lis/addi + lwzx + mtctr + bctr, 6 a 116 entradas, todas dentro da propria funcao) e viram `switch (ctr) { case <alvo>: goto L_<alvo>; ... default: call_indirect(c, ctr); return; }`.
+  Os 4 restantes ficam como call_indirect(c, ctr); return; (chamada por ponteiro em cauda?): main 0x800a740c, 0x800be230, 0x800c2748, 0x800d9224 (nao investigados).
+- Limites: a tabela termina na primeira entrada fora da funcao (nao uso o cmplwi do limite): curta demais -> o alvo cai no default; longa demais -> sobram cases que nunca ocorrem. Nenhuma tabela foi EXECUTADA; so a deteccao e a compilacao foram verificadas.
+### O que o runtime (Chat 3) precisa prover (de out/censo_2e.json, em palavras de codigo)
+call_indirect 1.457 (feito, dispatch.cpp) | psq_l 2.815 e psq_st 2.876 (feitos; o jogo usa paired singles pesado) | sc 3 | rfi 5 | tw/twi 2 | mfmsr/mtmsr 34 | mfsr/mtsr 32 | dcbz 0 | lwarx/stwcx. etc. 0.
+SPRs: 64 lidos e 61 escritos, varrendo faixas inteiras (528-543 BATs, 952-959 contadores, 976-982, 1008-1023); parece uma rotina de diagnostico do SDK. Tudo cai em c.spr[] (so valor). Os que EXIGEM efeito no Chat 3:
+DEC (22, escrita), TB (268/269 leitura, 284/285 escrita), HID0 (1008), L2CR (1017), WPAR/DMAU/DMAL (921/922/923), SRR0/1 (26/27), DSISR/DAR (18/19), PVR (287, inicializar).
+### Ainda aberto
+- Execucao: nada foi RODADO (nao ha runtime/MMIO/GX ainda); a ligacao so foi provada por compilacao e link. O 0xCC000000 (MMIO) continua espelhando em 0x0 (Chat 3).
+- 6.514 palavras (0,76%) estao fora de qualquer funcao (lacunas, literais, tabelas); se algum salto cair ali, nao ha codigo gerado.
+- A decisao de ligacao estatica segue provisoria (OSLink/OSUnlink e reset de .data/.bss por recarga, ver acima): so se confirma com o runtime.

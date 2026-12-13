@@ -3,7 +3,7 @@
 Base: **versao JP** (decisao definitiva). O texto em ingles entra depois, na camada do host. A US serve so de referencia de texto/conteudo.
 Nenhum codigo ou asset do jogo e distribuido: cada pessoa usa o proprio dump. Distribuicao so de ferramentas e patches (ver .gitignore).
 
-Estado: **Marcos 1 a 5 concluidos** + **2d (FP escalar e paired singles)** (leitor de DOL, leitor de .rel, decodificador PowerPC, descoberta de funcoes, gerador de C++ para inteiros, FP escalar e paired singles). **2e parcial** (instrucoes de sistema + decisao de ligacao; falta rodar o gerador nos 12 modulos, precisa dos dumps). Depois: runtime/SDK. Ver PLANO.md e docs/ACHADOS.md.
+Estado: **Marcos 1 a 5 concluidos** + **2d (FP escalar e paired singles)** (leitor de DOL, leitor de .rel, decodificador PowerPC, descoberta de funcoes, gerador de C++ para inteiros, FP escalar e paired singles). **2e concluido** (os 12 modulos: 8.917 de 8.917 funcoes traduzem, compilam e ligam num binario unico; ver docs/ACHADOS.md). Proximo: Chat 3 (runtime/SDK). Ver PLANO.md e docs/ACHADOS.md.
 
 ## Uso (a partir da raiz do repositorio)
     python3 tools/dolinfo.py main.dol out/saida.json
@@ -11,6 +11,8 @@ Estado: **Marcos 1 a 5 concluidos** + **2d (FP escalar e paired singles)** (leit
     python3 tools/comparar_indices.py usa_main.dol jap_main.dol [saida.json]
     python3 tools/funcoes.py pasta_dumps out/jp_funcoes.json    # pasta com main.dol e os 11 .rel
     python3 tools/gerar_cpp.py pasta_dumps out/exemplo_20.cpp 20  # amostra de C++ (nao versionada)
+    python3 tools/censo_gerar.py pasta_dumps out/censo_2e.json    # cobertura do gerador nas 8.917 funcoes + o que o runtime precisa prover
+    python3 tools/gerar_tudo.py pasta_dumps pasta_fora_do_repo     # C++ de todos os modulos + despacho (compilar com src/runtime/dispatch.cpp)
     python3 tools/test_gerar_cpp.py                                # teste de semantica (inteiros) vs unicorn (pip install unicorn)
     python3 tools/test_gerar_fp.py                                 # teste de semantica (FP escalar) vs unicorn; SEED=n muda a semente
     python3 tools/test_gerar_sis.py                                # instrucoes de sistema (MSR/SR/SPR/dcbz/nops) vs unicorn; mftb vs modelo
@@ -38,5 +40,5 @@ Build do C++ gerado: -O2 -frounding-math -ffp-contract=off (e -mfma se o alvo ti
 ## Roteiro (um chat por frente; prompts em prompts/)
 0. [mapeamento JP em andamento] texto, fonte, entradas so da US
 1. [feito] leitor de .rel
-2. recompilador: 2a decodificador [feito], 2b funcoes [feito], 2c inteiros [feito], 2d FP escalar e paired singles [feito], 2e cola [parcial: sistema feito, falta rodar nos 12 modulos]
+2. recompilador: 2a decodificador [feito], 2b funcoes [feito], 2c inteiros [feito], 2d FP escalar e paired singles [feito], 2e cola [feito]
 3. runtime/SDK  4. GX  5. audio  6. dados e texto  7. integracao  8. localizacao EN

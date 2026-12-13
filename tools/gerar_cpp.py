@@ -112,6 +112,13 @@ def genps(w):
     if xo in (0, 32, 64, 96): return 'fcmp_(c, %d, %s, %s);' % (crf, h(A, xo >> 6), h(B, xo >> 6))
     return None
 
+def trap(to, a, b):
+    """tw/twi: TO = bits <s >s == <u >u (16 8 4 2 1). to=0 nunca; to=31 sempre."""
+    if to == 0: return ';'
+    if to == 31: return 'trap_(c);'
+    cond = [t % (a, b) for bit, t in ((16, '(int32_t)%s < (int32_t)%s'), (8, '(int32_t)%s > (int32_t)%s'), (4, '%s == %s'), (2, '(uint32_t)%s < (uint32_t)%s'), (1, '(uint32_t)%s > (uint32_t)%s')) if to & bit]
+    return 'if (%s) trap_(c);' % ' || '.join(cond)
+
 def gen(w, pc, lab):
     r = genfp(w)
     if r is None: r = genps(w)
@@ -124,6 +131,8 @@ def gen(w, pc, lab):
     ea_d = ('(%s + %s)' % (ra, H(simm))) if A else H(simm)
     ea_x = ('(%s + %s)' % (ra, rb)) if A else rb
     if w == 0x44000002: return 'syscall_(c);'
+    if op == 3: return trap(D, ra, H(simm))
+    if op == 31 and xo == 4: return trap(D, ra, rb)
     if op == 14: return '%s = %s;' % (rd, ('%s + %s' % (ra, H(simm))) if A else H(simm))
     if op == 15: return '%s = %s;' % (rd, ('%s + %s' % (ra, H(uimm << 16))) if A else H(uimm << 16))
     if op in (12, 13): return '%s = adde(c, %s, %s, 0, true, false);%s' % (rd, ra, H(simm), ' cr0(c, %s);' % rd if op == 13 else '')

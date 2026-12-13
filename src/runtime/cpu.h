@@ -180,6 +180,7 @@ inline void psq_st(Cpu& c, int s, uint32_t ea, int w, int i) {
 extern uint64_t g_tb;                  // time base (TBU:TBL); o runtime avanca
 void syscall_(Cpu& c);                 // sc: definido no runtime (Chat 3)
 void rfi_(Cpu& c);                     // rfi: o runtime restaura MSR/PC de SRR1/SRR0
+void trap_(Cpu& c);                    // tw/twi com condicao verdadeira (twui r0,0 = halt); o runtime decide (Chat 3). Pode nao voltar.
 inline uint32_t rd32r(uint32_t a) { return __builtin_bswap32(rd32(a)); }
 inline uint32_t rd16r(uint32_t a) { return __builtin_bswap16((uint16_t)rd16(a)); }
 inline void wr32r(uint32_t a, uint32_t v) { wr32(a, __builtin_bswap32(v)); }
