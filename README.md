@@ -10,6 +10,7 @@ Estado: **Marcos 1 a 5 concluidos** + **2d (FP escalar e paired singles)** (leit
     python3 tools/relinfo.py pasta/*.rel -o out/jp_rel.json
     python3 tools/comparar_indices.py usa_main.dol jap_main.dol [saida.json]
     python3 tools/funcoes.py pasta_dumps out/jp_funcoes.json    # pasta com main.dol e os 11 .rel
+    tools/montar.sh pasta_dumps pasta_build                    # gera C++, imagem e compila o runtime (Chat 3)
     python3 tools/gerar_cpp.py pasta_dumps out/exemplo_20.cpp 20  # amostra de C++ (nao versionada)
     python3 tools/censo_gerar.py pasta_dumps out/censo_2e.json    # cobertura do gerador nas 8.917 funcoes + o que o runtime precisa prover
     python3 tools/gerar_tudo.py pasta_dumps pasta_fora_do_repo     # C++ de todos os modulos + despacho (compilar com src/runtime/dispatch.cpp)

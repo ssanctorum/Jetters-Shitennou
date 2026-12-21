@@ -11,7 +11,7 @@ from ppc import decode
 
 REL_BASE = 0x80200000
 NOMES = ['effect', 'title', 'normal', 'battle', 'bobaru', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6']  # ids 1..11
-ORIG = ['bl', 'entry', 'prolog', 'ponteiro', 'tail', 'lacuna']
+ORIG = ['bl', 'entry', 'prolog', 'ponteiro', 'tail', 'lacuna', 'constante']
 
 class Img:
     """Memoria de trabalho: lista de secoes (addr, bytearray, exec, modulo, idx)."""
@@ -111,7 +111,7 @@ def descobrir(img, mods):
         for k in ('prolog', 'epilog', 'unres'):
             if mods[mid][k]: add(mods[mid][k], 'prolog')
     # bl e ponteiros em dados (so como candidatos)
-    ptrs = set()
+    ptrs = set(); where = {}                       # where: alvo -> enderecos de dado que o apontam
     for s in img.secs:
         n = len(s[1]) // 4; w = struct.unpack('>%dI' % n, s[1][:n * 4]); a0 = s[0]
         if s[2]:
@@ -121,9 +121,33 @@ def descobrir(img, mods):
                     if em_exec(t): add(t, 'bl')
         else:
             for k, x in enumerate(w):
-                if x & 3 == 0 and 0x80003100 <= x < 0x80800000 and em_exec(x): ptrs.add(x)
+                if x & 3 == 0 and 0x80003100 <= x < 0x80800000 and em_exec(x): ptrs.add(x); where.setdefault(x, []).append(a0 + 4 * k)
+    def isolado(t):
+        # ponteiro de funcao sem prologo (folha: li r4,0 ...): vem depois de blr/b/bctr e seus vizinhos em dados NAO apontam para perto (tabela de salto aponta dentro de uma funcao)
+        pw = img.w32(t - 4) if img.find(t - 4) is not None and img.find(t - 4)[2] else 0
+        if not (pw == 0x4e800020 or pw == 0x4e800420 or pw >> 26 == 18 and not pw & 1): return False
+        for da in where[t]:
+            for dv in (da - 4, da + 4):
+                sd = img.find(dv)
+                if sd and not sd[2]:
+                    n = img.w32(dv)
+                    if em_exec(n) and abs(n - t) < 0x1000: return False
+        return decode(img.w32(t), t).mn is not None
     for t in sorted(ptrs):
-        if t in roots or prologo(img, t): add(t, 'ponteiro')
+        if t in roots or prologo(img, t) or isolado(t): add(t, 'ponteiro')
+    # enderecos de codigo montados por lis+addi/ori (ex.: RealMode(&Config24MB)): so viram funcao se cairem numa lacuna e comecarem com instrucao valida
+    consts = set()
+    for s in ex:
+        for k in range(len(s[1]) // 4 - 17):
+            a0 = s[0] + 4 * k; x = img.w32(a0)
+            if x >> 26 != 15 or (x >> 16) & 31: continue
+            r = (x >> 21) & 31; hi = (x & 0xffff) << 16
+            for q in range(a0 + 4, a0 + 68, 4):
+                y = img.w32(q)
+                if y >> 26 in (14, 24) and (y >> 16) & 31 == r:
+                    lo = y & 0xffff; lo = lo - 0x10000 if (y >> 26 == 14 and lo & 0x8000) else lo; t = (hi + lo) & 0xffffffff
+                    if em_exec(t) and decode(img.w32(t), t).mn is not None and img.w32(t) not in (0, 0x60000000): consts.add(t)
+                    break
     jt = sorted(t for t in ptrs if t not in roots)   # alvos de jump table (dentro de funcoes), heuristica
     funcs = {}
     def caminhar(st):
@@ -160,11 +184,22 @@ def descobrir(img, mods):
     rs = []
     def nextroot(pc):
         k = bisect.bisect_right(rs, pc); return rs[k] if k < len(rs) else 1 << 32
-    for _ in range(8):
+    for _ in range(12):
         rs[:] = sorted(roots); n0 = len(roots); funcs = {}; dados = []
         for r in rs:
             fim, inv = caminhar(r); funcs[r] = fim
             if inv: dados.append(fim)
+        # todo desvio (b/bc sem link) que sai da funcao onde esta vira inicio de funcao ('tail'): o gerador o emite como chamada e precisa de uma definicao
+        for a, b in list(funcs.items()):
+            for pc in range(a, b, 4):
+                w = img.w32(pc); op = w >> 26
+                if op in (16, 18) and not (w & 3):
+                    off = w & 0x03fffffc if op == 18 else w & 0xfffc
+                    t = (pc + (off - (1 << 26 if off >> 25 else 0) if op == 18 else off - (1 << 16 if off >> 15 else 0))) & 0xffffffff
+                    if not (a <= t < b) and em_exec(t): add(t, 'tail')
+        for t in sorted(consts):
+            k = bisect.bisect_right(rs, t) - 1
+            if t not in roots and not (k >= 0 and rs[k] <= t < funcs[rs[k]]): add(t, 'constante')
         # lacunas: primeira palavra nao coberta, valida e com prologo, vira funcao
         cob = sorted(funcs.items())
         for (a, b), (a2, _) in zip(cob, cob[1:] + [(1 << 32, 0)]):

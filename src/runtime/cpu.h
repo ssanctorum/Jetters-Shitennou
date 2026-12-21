@@ -12,14 +12,25 @@ void call_indirect(Cpu& c, uint32_t addr);   // despacho por endereco (bctr/bctr
 constexpr uint32_t XER_SO = 0x80000000u, XER_OV = 0x40000000u, XER_CA = 0x20000000u;
 
 // Cache travado (L2 locked cache, 16 KB em 0xE0000000): cai em 0x01c00000+ do espelho de 32 MB, faixa que a RAM real (24 MB = ate 0x01800000) nao usa. Sem desvio (cmov).
-// shortcut: o resto continua mascarado a 32 MB, incluindo o MMIO (0xCC000000 espelha em 0x0 e corromperia a RAM); roteamento do MMIO no Chat 3.
+// o resto e mascarado a 32 MB; o MMIO e roteado a parte (abaixo) so no runtime, senao 0xCC000000 espelharia em 0x0 e corromperia a RAM.
 inline uint8_t* mp(uint32_t a) { return g_mem + ((a & 0x01ffffffu) | ((a & 0xf0000000u) == 0xe0000000u ? 0x01c00000u : 0u)); }
-inline uint32_t rd8(uint32_t a)  { return *mp(a); }
-inline uint32_t rd16(uint32_t a) { return (uint32_t)mp(a)[0] << 8 | mp(a)[1]; }
-inline uint32_t rd32(uint32_t a) { return (uint32_t)mp(a)[0] << 24 | (uint32_t)mp(a)[1] << 16 | (uint32_t)mp(a)[2] << 8 | mp(a)[3]; }
-inline void wr8(uint32_t a, uint32_t v)  { *mp(a) = (uint8_t)v; }
-inline void wr16(uint32_t a, uint32_t v) { mp(a)[0] = (uint8_t)(v >> 8); mp(a)[1] = (uint8_t)v; }
-inline void wr32(uint32_t a, uint32_t v) { mp(a)[0] = (uint8_t)(v >> 24); mp(a)[1] = (uint8_t)(v >> 16); mp(a)[2] = (uint8_t)(v >> 8); mp(a)[3] = (uint8_t)v; }
+// MMIO (0xCC000000-0xCCFFFFFF e 0xCD000000-0xCD00FFFF: registradores do Flipper e write-gather pipe): so com -DJETTERS_MMIO (runtime); os testes por instrucao compilam sem ele.
+#ifdef JETTERS_MMIO
+uint32_t mmio_rd(uint32_t a, int size);              // definido no runtime (Chat 3)
+void mmio_wr(uint32_t a, int size, uint32_t v);
+inline bool is_mmio(uint32_t a) { return (a >> 24) == 0xCC || (a >> 16) == 0xCD00; }
+#define MMIO_RD(a, n) if (is_mmio(a)) return mmio_rd(a, n);
+#define MMIO_WR(a, n, v) if (is_mmio(a)) { mmio_wr(a, n, v); return; }
+#else
+#define MMIO_RD(a, n)
+#define MMIO_WR(a, n, v)
+#endif
+inline uint32_t rd8(uint32_t a)  { MMIO_RD(a, 1) return *mp(a); }
+inline uint32_t rd16(uint32_t a) { MMIO_RD(a, 2) return (uint32_t)mp(a)[0] << 8 | mp(a)[1]; }
+inline uint32_t rd32(uint32_t a) { MMIO_RD(a, 4) return (uint32_t)mp(a)[0] << 24 | (uint32_t)mp(a)[1] << 16 | (uint32_t)mp(a)[2] << 8 | mp(a)[3]; }
+inline void wr8(uint32_t a, uint32_t v)  { MMIO_WR(a, 1, v) *mp(a) = (uint8_t)v; }
+inline void wr16(uint32_t a, uint32_t v) { MMIO_WR(a, 2, v) mp(a)[0] = (uint8_t)(v >> 8); mp(a)[1] = (uint8_t)v; }
+inline void wr32(uint32_t a, uint32_t v) { MMIO_WR(a, 4, v) mp(a)[0] = (uint8_t)(v >> 24); mp(a)[1] = (uint8_t)(v >> 16); mp(a)[2] = (uint8_t)(v >> 8); mp(a)[3] = (uint8_t)v; }
 
 inline void crf_set(Cpu& c, int f, uint32_t v4) { int s = 28 - 4 * f; c.cr = (c.cr & ~(0xFu << s)) | (v4 << s); }
 inline void cr0(Cpu& c, uint32_t v) { int32_t s = (int32_t)v; crf_set(c, 0, (s < 0 ? 8 : s > 0 ? 4 : 2) | ((c.xer & XER_SO) ? 1 : 0)); }
@@ -186,7 +197,13 @@ inline uint32_t rd16r(uint32_t a) { return __builtin_bswap16((uint16_t)rd16(a));
 inline void wr32r(uint32_t a, uint32_t v) { wr32(a, __builtin_bswap32(v)); }
 inline void wr16r(uint32_t a, uint32_t v) { wr16(a, __builtin_bswap16((uint16_t)v)); }
 inline void dcbz_(uint32_t ea) { memset(mp(ea & ~31u), 0, 32); }
-inline uint32_t mfspr_(Cpu& c, int n) { return n == 268 ? (uint32_t)g_tb : n == 269 ? (uint32_t)(g_tb >> 32) : c.spr[n]; }
+// No runtime (-DJETTERS_MMIO) cada leitura do TBL avanca o time base (o jogo espera por tempo em lacos de OSGetTime); nos testes por instrucao fica parado.
+#ifdef JETTERS_MMIO
+#define TB_STEP 40
+#else
+#define TB_STEP 0
+#endif
+inline uint32_t mfspr_(Cpu& c, int n) { return n == 268 ? (uint32_t)(g_tb += TB_STEP) : n == 269 ? (uint32_t)(g_tb >> 32) : c.spr[n]; }
 inline void mtspr_(Cpu& c, int n, uint32_t v) {
   if (n == 284) g_tb = (g_tb & ~0xffffffffull) | v; else if (n == 285) g_tb = (g_tb & 0xffffffffull) | (uint64_t)v << 32; else c.spr[n] = v;
 }

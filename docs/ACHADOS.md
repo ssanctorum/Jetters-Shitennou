@@ -71,6 +71,22 @@ Nao verificado: o unicorn e QEMU generico, nao Gekko real (diferencas esperadas 
     mapeamento de memoria e so uma mascara de 32 MB sem MMIO/cache (shortcut, Chat 3); bcctr/bctrl/bclrl/bla usam call_indirect() ainda sem implementacao; bctr de jump table sai da funcao em vez de saltar dentro dela (INCERTO, marcado no codigo);
     lwbrx/stwbrx, mftb, sync/isync/dcbz etc. nao traduzidos (caem em "sem traducao"); desvios para dentro de outro modulo dependem da tabela de enderecos de carga (aberto desde o 2b).
 
+## Chat 3 - primeira execucao (src/runtime/boot.cpp, tools/imagem.py, tools/montar.sh)
+Como rodar: `tools/montar.sh pasta_dumps pasta_build` (pasta_build FORA do repo; `REGERAR=1` regera o C++) e depois `pasta_build/jetters pasta_build/jetters.img` (vars: JETTERS_TRACE_MMIO=n, JETTERS_WATCHDOG=segundos).
+1. O jogo recompilado EXECUTA: o entry point f_80003140 roda o boot do SDK (OSInit) ate o inicio do jogo (f_80047468 -> f_80047074 -> f_800d2c7c -> f_8008bb78 -> agendador de threads).
+2. Imagem de memoria (tools/imagem.py): DOL + 11 .rel ja relocados nos enderecos de trabalho do 2b, num arquivo unico (dado do jogo: nunca vai pro repo).
+3. MMIO roteado so com -DJETTERS_MMIO (0xCC000000-0xCCFFFFFF e 0xCD00xxxx): sem isso 0xCC00xxxx espelharia em 0x00xxxx e corromperia a RAM. Os testes por instrucao compilam sem a flag e continuam passando (5200+480+FP+PS, 0 falhas).
+4. Hardware emulado so no minimo para o boot passar (NADA disso foi conferido contra hardware real; os valores marcados "suposto" sao palpite):
+   - EXI: toda transferencia termina na hora (TSTART zera), dados lidos = zeros (SRAM/RTC vazios).
+   - DSP: RES no DSPCSR reinicia e a caixa de saida passa a ter 0x8071FEED; ler a parte baixa consome; DMA ARAM<->RAM em 0xCC005028 copia na hora e liga ARINT (0x20); soltar HALT faz o DSP "responder" 0xDCD10000 (valor SUPOSTO).
+   - Time base: cada leitura do TBL avanca 40 ticks (o jogo espera tempo em lacos de OSGetTime). So no runtime.
+   - Memoria baixa (0x80000020..0x800000FC): magia de boot, 24 MB, clock de barramento 162 MHz / CPU 486 MHz, NTSC. Sem cabecalho de disco (game id etc.).
+5. sc = no-op (aparece so no fim de ICInvalidateRange). rfi: idioma RealMode(f) do SDK: "restaura MSR e chama SRR0 se for inicio de funcao; senao e um retorno". NAO vale para troca de contexto/excecao (outros usos de rfi).
+6. Correcoes no 2b encontradas ao rodar (jp_funcoes.json: 8.917 -> 9.084 funcoes; fora de funcao 0,99%): enderecos de codigo montados por lis+addi/ori ate 16 instrucoes depois (origem 'constante'; ex. Config24MB, so chamada via RealMode), ponteiros em dados para funcao folha sem prologo (isolados, depois de blr/b; origem 'ponteiro') e todo desvio b/bc que sai da funcao vira inicio de funcao (origem 'tail'; sem isso o gerador emitia chamada para funcao sem definicao e o link falhava).
+   Efeito colateral: o censo e o teste de despacho do 2e citam 8.917; os numeros mudaram, nao refeitos.
+7. PARADA ATUAL: o jogo gira em f_80084470 (agendador de threads do SDK, chamado por f_80085088/f_8008bb78) sem acessar hardware. O jogo usa OSThread com troca de contexto (OSSaveContext/OSLoadContext, rfi, mtmsr), que o modelo C++ (uma pilha so) nao suporta. Decisao de arquitetura pendente: (a) threads do jogo como threads/ucontext do host com handoff explicito no agendador, ou (b) reimplementar a API de threads do SDK (OSCreateThread/OSResumeThread/OSSleepThread/OSYieldThread...) por cima de fibras. Tambem falta interrupcao de VI (retrace) e temporizadores (alarmes) para o jogo avancar.
+Nao verificado: nenhum dos comportamentos de hardware acima; o loop de f_80084470 nao foi lido (so localizado pela pilha).
+
 ## Implicacoes para o plano
 - O recompilador pode ligar todos os modulos num unico programa (como a US ja faz), resolvendo as relocacoes na hora em que gera o C++.
   Isso dispensa emular OSLink/OSUnlink, mas e DECISAO a confirmar no Chat 2: os modulos w1..w6 podem ter simbolos duplicados entre si
