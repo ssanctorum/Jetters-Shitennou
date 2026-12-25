@@ -11,6 +11,8 @@ uint8_t* g_mem; uint64_t g_tb = 0;
 void f_80003140(Cpu& c);
 static Cpu* g_cpu;
 
+static void parar(const char* why, int code);
+[[noreturn]] void parar_(const char* why, int code) { parar(why, code); abort(); }
 static void parar(const char* why, int code) {
   fprintf(stderr, "\n=== PAROU: %s\n", why);
   if (g_cpu) fprintf(stderr, "r1=%08x lr=%08x ctr=%08x cr=%08x msr=%08x\n", g_cpu->r[1], g_cpu->lr, g_cpu->ctr, g_cpu->cr, g_cpu->msr);
@@ -24,15 +26,21 @@ void syscall_(Cpu&) {}
 // SRR0=LR, SRR1=MSR com IR/DR, rfi (= volta ao chamador). Aqui: restaura o MSR e, se SRR0 e inicio de funcao gerada, CHAMA-a; senao e um endereco de retorno e basta retornar
 // (o gerado faz `rfi_(c); return;`). So vale para esse idioma; context switch/excecao (outros usos) NAO.
 bool func_exists(uint32_t a);
-void rfi_(Cpu& c) { c.msr = c.spr[27]; uint32_t t = c.spr[26] | 0x80000000u; if (func_exists(t)) call_indirect(c, t); }
+void rt_ctxresume(Cpu& c);
+void rfi_(Cpu& c) { if (g_ctxload) rt_ctxresume(c); c.msr = c.spr[27]; uint32_t t = c.spr[26] | 0x80000000u; if (func_exists(t)) call_indirect(c, t); }
 void trap_(Cpu& c) { char b[64]; snprintf(b, sizeof b, "trap (tw/twi) com condicao verdadeira, lr=%08x", c.lr); parar(b, 4); }
 
 // ---- MMIO: por enquanto so guarda/devolve valores (sem efeito de hardware) e detecta espera infinita ----
 static uint8_t g_hw[0x10000], g_aram[0x1000000]; static uint32_t g_csr_s = 0; /* bits de estado do DSPCSR */ static long g_tracen = 0, g_traced = 0; static uint32_t g_last = 0; static long g_rep = 0; static long g_gx = 0;
 static uint32_t hwoff(uint32_t a) { return (a >> 24) == 0xCD ? 0x8000 + (a & 0x7fff) : a & 0xffff; }
+static uint32_t pi_intsr();
 uint32_t mmio_rd(uint32_t a, int sz) {
-  uint32_t o = hwoff(a), v = 0; for (int i = 0; i < sz; i++) v = v << 8 | g_hw[(o + i) & 0xffff];
+  uint32_t o = hwoff(a), v = 0; if (o == 0x3000 && sz == 4) { uint32_t q = pi_intsr(); for (int i = 3; i >= 0; i--) { g_hw[0x3000 + i] = (uint8_t)q; q >>= 8; } }
+  if (o == 0x6C08 && sz == 4) { g_tb += 500; uint32_t q = (uint32_t)(g_tb / 843); for (int i = 3; i >= 0; i--) { g_hw[0x6C08 + i] = (uint8_t)q; q >>= 8; } }   // AISCNT: 48 kHz sobre o time base (40,5 MHz)
+  for (int i = 0; i < sz; i++) v = v << 8 | g_hw[(o + i) & 0xffff];
   if (o == 0x500A && sz == 2) v |= g_csr_s;
+  if (o == 0x5000) g_hw[0x5000] &= 0x7f;                                              // caixa CPU->DSP: o DSP consome na hora (bit 15 = ainda nao lida)
+  if (o == 0x5016 && sz == 2) v |= 1;                                               // AR_MODE bit 0: controlador de ARAM pronto (ARInit espera)
   if (o == 0x5006 && sz == 2) g_hw[0x5004] &= 0x7f;                                   // ler a parte baixa da caixa consome a mensagem
   if (g_traced < g_tracen) { g_traced++; fprintf(stderr, "[mmio] rd%d %08x -> %08x\n", sz, a, v); }
   if (a == g_last) { if (++g_rep == 200000) { char b[96]; snprintf(b, sizeof b, "espera infinita lendo o registrador %08x (valor %08x)", a, v); parar(b, 5); } } else { g_last = a; g_rep = 0; }
@@ -59,6 +67,12 @@ void mmio_wr(uint32_t a, int sz, uint32_t v) {
   }
   g_last = 0;
 }
+// PI (0xCC003000 INTSR / +4 INTMR) e VI: o retrace liga o bit 31 dos registradores de interrupcao de display (0x2030..0x203C) que estiverem habilitados (bit 28);
+// INTSR bit 8 = VI. Periodo 60 Hz do time base (bus/4 = 40,5 MHz => 675000 ticks). Outras fontes (DSP/AI/EXI/DI/SI) ainda nao geram interrupcao.
+static uint64_t g_nextvi = 675000;
+static uint32_t pi_intsr() { for (int k = 0; k < 4; k++) if ((g_hw[0x2030 + 4 * k] & 0x90) == 0x90) return 1u << 8; return 0; }
+void hw_tick(uint64_t tb) { if (tb >= g_nextvi) { g_nextvi = tb + 675000; for (int k = 0; k < 4; k++) if (g_hw[0x2030 + 4 * k] & 0x10) g_hw[0x2030 + 4 * k] |= 0x80; } }
+uint32_t hw_irq() { uint32_t m = g_hw[0x3004] << 24 | g_hw[0x3005] << 16 | g_hw[0x3006] << 8 | g_hw[0x3007]; return pi_intsr() & m; }
 // ---- fim do MMIO ----
 
 static void w32(uint32_t a, uint32_t v) { g_mem[a & 0x01ffffff] = v >> 24; g_mem[(a & 0x01ffffff) + 1] = v >> 16; g_mem[(a & 0x01ffffff) + 2] = v >> 8; g_mem[(a & 0x01ffffff) + 3] = v; }

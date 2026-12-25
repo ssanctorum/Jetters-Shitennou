@@ -203,7 +203,31 @@ inline void dcbz_(uint32_t ea) { memset(mp(ea & ~31u), 0, 32); }
 #else
 #define TB_STEP 0
 #endif
-inline uint32_t mfspr_(Cpu& c, int n) { return n == 268 ? (uint32_t)(g_tb += TB_STEP) : n == 269 ? (uint32_t)(g_tb >> 32) : c.spr[n]; }
+#ifdef JETTERS_MMIO
+// ---- threads/interrupcoes do runtime (Chat 3; src/runtime/threads.cpp) ----
+#include <csetjmp>
+struct RtFrame { jmp_buf jb; Cpu saved; int fiber; bool save; uint32_t k0, k1; };
+extern bool g_ctxload;                                  // true logo antes de uma chamada a OSLoadContext (marcado por tools/hooks_jp.json)
+void rt_save(Cpu& c, RtFrame& f); void rt_resumed(Cpu& c, RtFrame& f); void rt_save_done(RtFrame& f);
+void rt_poll(Cpu& c); void rt_dec_set(uint32_t v); uint32_t rt_dec_get();
+// OSSaveContext "retorna duas vezes": o ponto de chamada vira setjmp; rt_ctxresume (via rfi_) faz o longjmp de volta, com r3=1.
+#define RT_SAVECTX(c, fn) do { RtFrame jf_; if (!setjmp(jf_.jb)) { rt_save(c, jf_); fn(c); rt_save_done(jf_); } else rt_resumed(c, jf_); } while (0)
+inline void mtmsr_(Cpu& c, uint32_t v) { c.msr = v; if (v & 0x8000) rt_poll(c); }
+inline void rt_loop_(Cpu& c) { static uint32_t n; if (!(++n & 0x3ff) && (c.msr & 0x8000)) rt_poll(c); }
+#define RT_LOOP(c) rt_loop_(c)   // EE ligado = ponto onde uma interrupcao pendente pode entrar
+#else
+inline void mtmsr_(Cpu& c, uint32_t v) { c.msr = v; }
+#define RT_LOOP(c)
+#endif
+inline uint32_t mfspr_(Cpu& c, int n) {
+#ifdef JETTERS_MMIO
+  if (n == 22) return rt_dec_get();
+#endif
+  return n == 268 ? (uint32_t)(g_tb += TB_STEP) : n == 269 ? (uint32_t)(g_tb >> 32) : c.spr[n];
+}
 inline void mtspr_(Cpu& c, int n, uint32_t v) {
+#ifdef JETTERS_MMIO
+  if (n == 22) rt_dec_set(v);
+#endif
   if (n == 284) g_tb = (g_tb & ~0xffffffffull) | v; else if (n == 285) g_tb = (g_tb & 0xffffffffull) | (uint64_t)v << 32; else c.spr[n] = v;
 }

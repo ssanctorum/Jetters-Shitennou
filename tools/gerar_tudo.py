@@ -44,6 +44,12 @@ def alvos_bctr(img, a, b, pc):
             return None
     return None
 
+# tools/hooks_jp.json: enderecos do SDK que o runtime trata (OSSaveContext volta duas vezes; OSLoadContext troca de thread). Ver docs/ACHADOS.md.
+_H = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'hooks_jp.json')))
+def hook(s):
+    for t in _H['salva_contexto']: s = s.replace('f_%08x(c);' % int(t, 16), 'RT_SAVECTX(c, f_%08x);' % int(t, 16))
+    for t in _H['carrega_contexto']: s = s.replace('f_%08x(c);' % int(t, 16), 'g_ctxload = true; f_%08x(c);' % int(t, 16))
+    return s
 def main():
     pasta, saida = sys.argv[1], sys.argv[2]; os.makedirs(saida, exist_ok=True)
     img, mods, dol = carregar(pasta); relocar(img, mods)
@@ -54,7 +60,7 @@ def main():
         lab = lambda t, a=a, b=b: 'L_%08x' % t if a <= t < b else None
         corpo = []
         for pc in range(a, b, 4):
-            w = img.w32(pc); s = gen(w, pc, lab)
+            w = img.w32(pc); s = hook(gen(w, pc, lab))
             if w == 0x4e800420:  # bctr sem link
                 al = alvos_bctr(img, a, b, pc)
                 if al: s = '{ uint32_t t = c.ctr; switch (t) { %s default: call_indirect(c, t); return; } }' % ' '.join('case 0x%08xu: goto L_%08x;' % (t, t) for t in sorted(set(al))); ind['bctr_tabela_de_salto'] += 1

@@ -168,7 +168,7 @@ def gen(w, pc, lab):
         if xo in (598, 854, 86, 470, 54, 278, 246, 982): return ';'  # sync eieio dcbf dcbi dcbst dcbt dcbtst icbi: sem cache/ordenacao no host
         if xo == 1014: return 'dcbz_(%s);' % ea_x
         if xo == 83: return '%s = c.msr;' % rd
-        if xo == 146: return 'c.msr = %s;' % rd
+        if xo == 146: return 'mtmsr_(c, %s);' % rd
         if xo == 595: return '%s = c.sr[%d];' % (rd, A & 15)
         if xo == 210: return 'c.sr[%d] = %s;' % (A & 15, rd)
         if xo == 659: return '%s = c.sr[%s >> 28];' % (rd, rb)
@@ -212,7 +212,7 @@ def gen(w, pc, lab):
         else: t = sx(w & 0xfffc, 16); aa = (w >> 1) & 1; tgt = (t if aa else pc + t) & 0xffffffff; always = (D & 0x14) == 0x14; c_ = 'true' if always else 'cond(c, %d, %d)' % (D, A)
         l = lab(tgt) if not (w & 1) else None
         if w & 1: call = 'call_indirect(c, %s)' % H(tgt) if aa else 'f_%08x(c)' % tgt; body = 'c.lr = %s; %s;' % (H(nx), call)
-        elif l: body = 'goto %s;' % l
+        elif l: body = ('RT_LOOP(c); ' if tgt <= pc else '') + 'goto %s;' % l   # desvio para tras: ponto de poll de interrupcao do runtime
         else: body = ('call_indirect(c, %s); return;' % H(tgt)) if aa else 'f_%08x(c); return;' % tgt
         if op == 18: return body
         if not always: body = '{ %s }' % body
