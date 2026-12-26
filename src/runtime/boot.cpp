@@ -65,6 +65,12 @@ void mmio_wr(uint32_t a, int sz, uint32_t v) {
     if (ram + n <= 0x2000000 && ar + n <= sizeof g_aram) { if (v >> 31) memcpy(g_mem + ram, g_aram + ar, n); else memcpy(g_aram + ar, g_mem + ram, n); g_csr_s |= 0x20; }
     else fprintf(stderr, "[aviso] DMA ARAM fora da faixa: ram %08x ar %08x n %x\n", ram, ar, n);
   }
+  // DSP: fim do boot de tarefa do libdsp = mail 0x80F3D001 seguido do vetor de partida; o DSP "parte" e avisa 0xDCD10000 (INIT) com interrupcao (DSPINT 0x80 -> PI bit 6).
+  if (o == 0x5002 && sz == 2) {
+    static uint32_t prev; uint32_t m = g_hw[0x5000] << 24 | g_hw[0x5001] << 16 | g_hw[0x5002] << 8 | g_hw[0x5003];
+    if (prev == 0x80F3D001u) { g_hw[0x5004] = 0xDC | 0x80; g_hw[0x5005] = 0xD1; g_hw[0x5006] = 0; g_hw[0x5007] = 0; g_csr_s |= 0x80; }
+    prev = m;
+  }
   // DI (DVD): DISR 0xCC006000 (bits 1/3/5 = mascaras, 2/4/6 = interrupcoes 'escreva 1 para limpar'); comando em 0x6008 (BUF0) 0x600C 0x6010, DMA em 0x6014 (MAR) 0x6018 (LEN), DICR 0x601C bit 0 = TSTART.
   // Todo comando termina na hora com TCINT. Inquiry devolve uma identificacao fixa; leitura de disco ainda nao existe (so avisa).
   if (o == 0x6000 && sz == 4) g_hw[0x6003] = (uint8_t)((v & 0x2a) | (old6003 & 0x54 & ~v));
@@ -73,7 +79,12 @@ void mmio_wr(uint32_t a, int sz, uint32_t v) {
     uint32_t cmd = r32(0x6008), mar = r32(0x6014) & 0x03ffffff, len = r32(0x6018);
     if (g_dvd_trace) fprintf(stderr, "[dvd] cmd %08x %08x %08x mar %08x len %x\n", cmd, r32(0x600C), r32(0x6010), mar, len);
     if ((cmd >> 24) == 0x12 && mar + 0x20 <= 0x2000000) { memset(g_mem + mar, 0, 0x20); g_mem[mar + 4] = 0x20; g_mem[mar + 5] = 0x02; g_mem[mar + 6] = 0x04; g_mem[mar + 7] = 0x02; }   // rev 0, dev 0, data 0x20020402
-    else if ((cmd >> 24) == 0xA8) fprintf(stderr, "[aviso] DVD: leitura de disco (offset %08x len %x) sem imagem de disco\n", r32(0x600C) << 2, len);
+    else if ((cmd >> 24) == 0xA8) {                                   // leitura: offset (bytes) = BUF1 << 2, tamanho = BUF2, destino = MAR; arquivo em JETTERS_ISO
+      static FILE* iso = getenv("JETTERS_ISO") ? fopen(getenv("JETTERS_ISO"), "rb") : nullptr; uint64_t off = (uint64_t)r32(0x600C) << 2; uint32_t n = r32(0x6010);
+      if (!iso) fprintf(stderr, "[aviso] DVD: leitura (offset %llx len %x) sem JETTERS_ISO\n", (unsigned long long)off, n);
+      else if (mar + n > 0x2000000) fprintf(stderr, "[aviso] DVD: destino %08x+%x fora da RAM\n", mar, n);
+      else { memset(g_mem + mar, 0, n); if (fseeko(iso, off, SEEK_SET) || fread(g_mem + mar, 1, n, iso) != n) fprintf(stderr, "[aviso] DVD: leitura curta (offset %llx len %x)\n", (unsigned long long)off, n); }
+    }
     g_hw[0x601F] &= ~1; g_hw[0x6003] |= 0x10; memset(&g_hw[0x6018], 0, 4);   // DILENGTH conta o que faltou: 0 = transferencia completa
   }
   g_last = 0;
@@ -81,7 +92,9 @@ void mmio_wr(uint32_t a, int sz, uint32_t v) {
 // PI (0xCC003000 INTSR / +4 INTMR) e VI: o retrace liga o bit 31 dos registradores de interrupcao de display (0x2030..0x203C) que estiverem habilitados (bit 28);
 // INTSR bit 8 = VI. Periodo 60 Hz do time base (bus/4 = 40,5 MHz => 675000 ticks). Outras fontes (DSP/AI/EXI/DI/SI) ainda nao geram interrupcao.
 static uint64_t g_nextvi = 675000;
-static uint32_t pi_intsr() { uint8_t d = g_hw[0x6003]; if ((d & 0x54) & (d << 1)) return 1u << 2; for (int k = 0; k < 4; k++) if ((g_hw[0x2030 + 4 * k] & 0x90) == 0x90) return 1u << 8; return 0; }
+static uint32_t pi_intsr() { uint8_t d = g_hw[0x6003]; uint32_t csr = (g_hw[0x500A] << 8 | g_hw[0x500B]) | g_csr_s, r = 0;
+  if (((csr & 0x08) && (csr & 0x10)) || ((csr & 0x20) && (csr & 0x40)) || ((csr & 0x80) && (csr & 0x100))) r = 1u << 6;   // DSP (AID/ARAM/DSPINT com mascara)
+  if (r) return r | ((d & 0x54) & (d << 1) ? 4u : 0); if ((d & 0x54) & (d << 1)) return 1u << 2; for (int k = 0; k < 4; k++) if ((g_hw[0x2030 + 4 * k] & 0x90) == 0x90) return 1u << 8; return 0; }
 void hw_tick(uint64_t tb) { if (tb >= g_nextvi) { g_nextvi = tb + 675000; for (int k = 0; k < 4; k++) if (g_hw[0x2030 + 4 * k] & 0x10) g_hw[0x2030 + 4 * k] |= 0x80; } }
 uint32_t hw_irq() { uint32_t m = g_hw[0x3004] << 24 | g_hw[0x3005] << 16 | g_hw[0x3006] << 8 | g_hw[0x3007]; return pi_intsr() & m; }
 // ---- fim do MMIO ----
