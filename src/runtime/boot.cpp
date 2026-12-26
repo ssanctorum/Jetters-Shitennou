@@ -31,7 +31,7 @@ void rfi_(Cpu& c) { if (g_ctxload) rt_ctxresume(c); c.msr = c.spr[27]; uint32_t 
 void trap_(Cpu& c) { char b[64]; snprintf(b, sizeof b, "trap (tw/twi) com condicao verdadeira, lr=%08x", c.lr); parar(b, 4); }
 
 // ---- MMIO: por enquanto so guarda/devolve valores (sem efeito de hardware) e detecta espera infinita ----
-static uint8_t g_hw[0x10000], g_aram[0x1000000]; static uint32_t g_csr_s = 0; /* bits de estado do DSPCSR */ static long g_tracen = 0, g_traced = 0; static uint32_t g_last = 0; static long g_rep = 0; static long g_gx = 0;
+static bool g_dvd_trace = getenv("JETTERS_TRACE_DVD"); static uint8_t g_hw[0x10000], g_aram[0x1000000]; static uint32_t g_csr_s = 0; /* bits de estado do DSPCSR */ static long g_tracen = 0, g_traced = 0; static uint32_t g_last = 0; static long g_rep = 0; static long g_gx = 0;
 static uint32_t hwoff(uint32_t a) { return (a >> 24) == 0xCD ? 0x8000 + (a & 0x7fff) : a & 0xffff; }
 static uint32_t pi_intsr();
 uint32_t mmio_rd(uint32_t a, int sz) {
@@ -47,7 +47,7 @@ uint32_t mmio_rd(uint32_t a, int sz) {
   return v;
 }
 void mmio_wr(uint32_t a, int sz, uint32_t v) {
-  const uint8_t old500b = g_hw[0x500B];                                 // DSPCSR antes desta escrita
+  const uint8_t old500b = g_hw[0x500B], old6003 = g_hw[0x6003];                                 // DSPCSR antes desta escrita
   if (g_traced < g_tracen) { g_traced++; fprintf(stderr, "[mmio] wr%d %08x <- %08x\n", sz, a, v); }
   if (a == 0xCC008000) { g_gx += sz; return; }                      // write-gather pipe: o GX (Chat 4) vai consumir
   uint32_t o = hwoff(a), w = v; for (int i = sz - 1; i >= 0; i--) { g_hw[(o + i) & 0xffff] = (uint8_t)w; w >>= 8; }
@@ -65,12 +65,23 @@ void mmio_wr(uint32_t a, int sz, uint32_t v) {
     if (ram + n <= 0x2000000 && ar + n <= sizeof g_aram) { if (v >> 31) memcpy(g_mem + ram, g_aram + ar, n); else memcpy(g_aram + ar, g_mem + ram, n); g_csr_s |= 0x20; }
     else fprintf(stderr, "[aviso] DMA ARAM fora da faixa: ram %08x ar %08x n %x\n", ram, ar, n);
   }
+  // DI (DVD): DISR 0xCC006000 (bits 1/3/5 = mascaras, 2/4/6 = interrupcoes 'escreva 1 para limpar'); comando em 0x6008 (BUF0) 0x600C 0x6010, DMA em 0x6014 (MAR) 0x6018 (LEN), DICR 0x601C bit 0 = TSTART.
+  // Todo comando termina na hora com TCINT. Inquiry devolve uma identificacao fixa; leitura de disco ainda nao existe (so avisa).
+  if (o == 0x6000 && sz == 4) g_hw[0x6003] = (uint8_t)((v & 0x2a) | (old6003 & 0x54 & ~v));
+  if (o == 0x601C && sz == 4 && (v & 1)) {
+    auto r32 = [](uint32_t x) { return (uint32_t)(g_hw[x] << 24 | g_hw[x + 1] << 16 | g_hw[x + 2] << 8 | g_hw[x + 3]); };
+    uint32_t cmd = r32(0x6008), mar = r32(0x6014) & 0x03ffffff, len = r32(0x6018);
+    if (g_dvd_trace) fprintf(stderr, "[dvd] cmd %08x %08x %08x mar %08x len %x\n", cmd, r32(0x600C), r32(0x6010), mar, len);
+    if ((cmd >> 24) == 0x12 && mar + 0x20 <= 0x2000000) { memset(g_mem + mar, 0, 0x20); g_mem[mar + 4] = 0x20; g_mem[mar + 5] = 0x02; g_mem[mar + 6] = 0x04; g_mem[mar + 7] = 0x02; }   // rev 0, dev 0, data 0x20020402
+    else if ((cmd >> 24) == 0xA8) fprintf(stderr, "[aviso] DVD: leitura de disco (offset %08x len %x) sem imagem de disco\n", r32(0x600C) << 2, len);
+    g_hw[0x601F] &= ~1; g_hw[0x6003] |= 0x10; memset(&g_hw[0x6018], 0, 4);   // DILENGTH conta o que faltou: 0 = transferencia completa
+  }
   g_last = 0;
 }
 // PI (0xCC003000 INTSR / +4 INTMR) e VI: o retrace liga o bit 31 dos registradores de interrupcao de display (0x2030..0x203C) que estiverem habilitados (bit 28);
 // INTSR bit 8 = VI. Periodo 60 Hz do time base (bus/4 = 40,5 MHz => 675000 ticks). Outras fontes (DSP/AI/EXI/DI/SI) ainda nao geram interrupcao.
 static uint64_t g_nextvi = 675000;
-static uint32_t pi_intsr() { for (int k = 0; k < 4; k++) if ((g_hw[0x2030 + 4 * k] & 0x90) == 0x90) return 1u << 8; return 0; }
+static uint32_t pi_intsr() { uint8_t d = g_hw[0x6003]; if ((d & 0x54) & (d << 1)) return 1u << 2; for (int k = 0; k < 4; k++) if ((g_hw[0x2030 + 4 * k] & 0x90) == 0x90) return 1u << 8; return 0; }
 void hw_tick(uint64_t tb) { if (tb >= g_nextvi) { g_nextvi = tb + 675000; for (int k = 0; k < 4; k++) if (g_hw[0x2030 + 4 * k] & 0x10) g_hw[0x2030 + 4 * k] |= 0x80; } }
 uint32_t hw_irq() { uint32_t m = g_hw[0x3004] << 24 | g_hw[0x3005] << 16 | g_hw[0x3006] << 8 | g_hw[0x3007]; return pi_intsr() & m; }
 // ---- fim do MMIO ----
