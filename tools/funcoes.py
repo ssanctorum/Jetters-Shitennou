@@ -11,7 +11,7 @@ from ppc import decode
 
 REL_BASE = 0x80200000
 NOMES = ['effect', 'title', 'normal', 'battle', 'bobaru', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6']  # ids 1..11
-ORIG = ['bl', 'entry', 'prolog', 'ponteiro', 'tail', 'lacuna', 'constante']
+ORIG = ['bl', 'entry', 'prolog', 'ponteiro', 'tail', 'lacuna', 'constante', 'manual']
 
 class Img:
     """Memoria de trabalho: lista de secoes (addr, bytearray, exec, modulo, idx)."""
@@ -107,6 +107,7 @@ def descobrir(img, mods):
         if a not in roots: roots[a] = o; return True
         return False
     add(mods[0]['entry'], 'entry')
+    for a in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raizes_jp.json'))): add(int(a, 16), 'manual')   # funcoes que so aparecem em execucao (vtable com folha sem prologo)
     for mid in range(1, 12):
         for k in ('prolog', 'epilog', 'unres'):
             if mods[mid][k]: add(mods[mid][k], 'prolog')

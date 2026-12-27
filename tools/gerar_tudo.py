@@ -46,6 +46,7 @@ def alvos_bctr(img, a, b, pc):
 
 # tools/hooks_jp.json: enderecos do SDK que o runtime trata (OSSaveContext volta duas vezes; OSLoadContext troca de thread). Ver docs/ACHADOS.md.
 _H = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'hooks_jp.json')))
+_STUB = {int(k, 16): v for k, v in _H.get('stub', {}).items()}
 def hook(s):
     for t in _H['salva_contexto']: s = s.replace('f_%08x(c);' % int(t, 16), 'RT_SAVECTX(c, f_%08x);' % int(t, 16))
     for t in _H['carrega_contexto']: s = s.replace('f_%08x(c);' % int(t, 16), 'g_ctxload = true; f_%08x(c);' % int(t, 16))
@@ -69,6 +70,7 @@ def main():
         usados = {m for _, s in corpo for m in re.findall(r'L_[0-9a-f]{8}', s)}
         out = arquivos.setdefault(nome[mid], [])
         out.append('void f_%08x(Cpu& c) {' % a)
+        if a in _STUB: out.append('  c.r[3] = %d; return;  // stub: tools/hooks_jp.json' % _STUB[a]); corpo = []
         for pc, s in corpo:
             if 'L_%08x' % pc in usados: out.append('L_%08x:;' % pc)
             out.append('  %s  // %08x' % (s, pc))

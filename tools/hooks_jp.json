@@ -1,1 +1,2 @@
-{"salva_contexto": ["0x8007f99c"], "carrega_contexto": ["0x8007fa1c"]}
+{"salva_contexto": ["0x8007f99c"], "carrega_contexto": ["0x8007fa1c"],
+ "stub": {"0x80080b1c": 1}}

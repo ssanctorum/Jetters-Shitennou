@@ -31,13 +31,14 @@ void rfi_(Cpu& c) { if (g_ctxload) rt_ctxresume(c); c.msr = c.spr[27]; uint32_t 
 void trap_(Cpu& c) { char b[64]; snprintf(b, sizeof b, "trap (tw/twi) com condicao verdadeira, lr=%08x", c.lr); parar(b, 4); }
 
 // ---- MMIO: por enquanto so guarda/devolve valores (sem efeito de hardware) e detecta espera infinita ----
-static bool g_dvd_trace = getenv("JETTERS_TRACE_DVD"); static uint8_t g_hw[0x10000], g_aram[0x1000000]; static uint32_t g_csr_s = 0; /* bits de estado do DSPCSR */ static long g_tracen = 0, g_traced = 0; static uint32_t g_last = 0; static long g_rep = 0; static long g_gx = 0;
+static bool g_dvd_trace = getenv("JETTERS_TRACE_DVD"); static uint8_t g_hw[0x10000], g_aram[0x1000000]; static uint32_t g_csr_s = 0; /* bits de estado do DSPCSR */ static long g_tracen = 0, g_traced = 0; static uint32_t g_last = 0; static long g_rep = 0; static long g_gx = 0; static bool g_pe_fin = false;
 static uint32_t hwoff(uint32_t a) { return (a >> 24) == 0xCD ? 0x8000 + (a & 0x7fff) : a & 0xffff; }
 static uint32_t pi_intsr();
 uint32_t mmio_rd(uint32_t a, int sz) {
   uint32_t o = hwoff(a), v = 0; if (o == 0x3000 && sz == 4) { uint32_t q = pi_intsr(); for (int i = 3; i >= 0; i--) { g_hw[0x3000 + i] = (uint8_t)q; q >>= 8; } }
   if (o == 0x6C08 && sz == 4) { g_tb += 500; uint32_t q = (uint32_t)(g_tb / 843); for (int i = 3; i >= 0; i--) { g_hw[0x6C08 + i] = (uint8_t)q; q >>= 8; } }   // AISCNT: 48 kHz sobre o time base (40,5 MHz)
   for (int i = 0; i < sz; i++) v = v << 8 | g_hw[(o + i) & 0xffff];
+  if (o == 0x100A && sz == 2) v = (g_hw[0x100B] & 0xC) | (g_pe_fin ? 2 : 0);   // PE status: bit 1 = finish
   if (o == 0x500A && sz == 2) v |= g_csr_s;
   if (o == 0x5000) g_hw[0x5000] &= 0x7f;                                              // caixa CPU->DSP: o DSP consome na hora (bit 15 = ainda nao lida)
   if (o == 0x5016 && sz == 2) v |= 1;                                               // AR_MODE bit 0: controlador de ARAM pronto (ARInit espera)
@@ -49,7 +50,11 @@ uint32_t mmio_rd(uint32_t a, int sz) {
 void mmio_wr(uint32_t a, int sz, uint32_t v) {
   const uint8_t old500b = g_hw[0x500B], old6003 = g_hw[0x6003];                                 // DSPCSR antes desta escrita
   if (g_traced < g_tracen) { g_traced++; fprintf(stderr, "[mmio] wr%d %08x <- %08x\n", sz, a, v); }
-  if (a == 0xCC008000) { g_gx += sz; return; }                      // write-gather pipe: o GX (Chat 4) vai consumir
+  if (a == 0xCC008000) {                                            // write-gather pipe: o GX (Chat 4) vai consumir; aqui so se procura o BP 'draw done' (61 45 00 00 02) para o PE finish
+    static uint64_t win; for (int i = sz - 1; i >= 0; i--) { win = (win << 8 | ((v >> (8 * i)) & 0xff)) & 0xffffffffffull; if (win == 0x6145000002ull) g_pe_fin = true; }   // shortcut: varredura de bytes, pode casar dentro de dados de vertice
+    g_gx += sz; return;
+  }
+  if (a == 0xCC00100A && sz == 2) { g_hw[0x100A] = v >> 8; g_hw[0x100B] = v & 0xC; if (v & 0x20) g_pe_fin = false; return; }   // PE: bit 3 = habilita finish, bit 5 = limpa finish
   uint32_t o = hwoff(a), w = v; for (int i = sz - 1; i >= 0; i--) { g_hw[(o + i) & 0xffff] = (uint8_t)w; w >>= 8; }
   // EXI: toda transferencia (EXICR.TSTART) termina na hora; os dados lidos ficam como estao (zeros = SRAM/RTC vazios)
   if (sz == 4 && (o == 0x680C || o == 0x6820 || o == 0x6834) && (v & 1)) { uint32_t nv = v & ~1u; for (int i = 3; i >= 0; i--) { g_hw[o + i] = (uint8_t)nv; nv >>= 8; } }
@@ -96,6 +101,7 @@ void mmio_wr(uint32_t a, int sz, uint32_t v) {
 static uint64_t g_nextvi = 675000;
 static uint32_t pi_intsr() { uint8_t d = g_hw[0x6003]; uint32_t csr = (g_hw[0x500A] << 8 | g_hw[0x500B]) | g_csr_s, r = 0;
   if (((csr & 0x08) && (csr & 0x10)) || ((csr & 0x20) && (csr & 0x40)) || ((csr & 0x80) && (csr & 0x100))) r = 1u << 6;   // DSP (AID/ARAM/DSPINT com mascara)
+  if (g_pe_fin && (g_hw[0x100B] & 8)) r |= 1u << 10;   // PE finish habilitado
   if (r) return r | ((d & 0x54) & (d << 1) ? 4u : 0); if ((d & 0x54) & (d << 1)) return 1u << 2; for (int k = 0; k < 4; k++) if ((g_hw[0x2030 + 4 * k] & 0x90) == 0x90) return 1u << 8; return 0; }
 void hw_tick(uint64_t tb) { if (tb >= g_nextvi) { g_nextvi = tb + 675000; for (int k = 0; k < 4; k++) if (g_hw[0x2030 + 4 * k] & 0x10) g_hw[0x2030 + 4 * k] |= 0x80; } }
 uint32_t hw_irq() { uint32_t m = g_hw[0x3004] << 24 | g_hw[0x3005] << 16 | g_hw[0x3006] << 8 | g_hw[0x3007]; return pi_intsr() & m; }
@@ -120,6 +126,17 @@ int main(int argc, char** argv) {
   w32(0x80000030, 0); w32(0x80000034, 0x81800000); w32(0x800000CC, 0);                                       // arena baixa (o OS calcula) / alta, video NTSC
   w32(0x800000D0, 0x01000000); w32(0x800000EC, 0x81800000); w32(0x800000F8, 162000000); w32(0x800000FC, 486000000);
   static Cpu c; g_cpu = &c; memset(&c, 0, sizeof c); c.msr = 0x2000; c.spr[287] = 0x00083214; c.r[1] = 0x81700000;
+  if (const char* ip = getenv("JETTERS_ISO")) {                      // o que o IPL/apploader deixam na memoria: ID do disco, BI2, FST e os ponteiros do OS
+    FILE* f = fopen(ip, "rb"); uint8_t h[0x440], bi2[0x2000];
+    if (!f || fread(h, 1, sizeof h, f) != sizeof h || fseek(f, 0x440, SEEK_SET) || fread(bi2, 1, sizeof bi2, f) != sizeof bi2) { fprintf(stderr, "JETTERS_ISO ilegivel: %s\n", ip); return 1; }
+    auto b32 = [&](int o) { return (uint32_t)(h[o] << 24 | h[o + 1] << 16 | h[o + 2] << 8 | h[o + 3]); };
+    uint32_t fo = b32(0x424), fs = b32(0x428), fm = b32(0x42C), bi2a = 0x817FE000u, fst = (bi2a - ((fm + 31) & ~31u)) & ~31u;
+    if (fm < fs || fm > 0x400000) { fprintf(stderr, "ISO: tamanho de FST suspeito (%x/%x): nao e uma imagem de GameCube?\n", fs, fm); return 1; }
+    memcpy(g_mem + 0, h, 0x20); memcpy(g_mem + (bi2a & 0x1ffffff), bi2, sizeof bi2);
+    if (fseeko(f, fo, SEEK_SET) || fread(g_mem + (fst & 0x1ffffff), 1, fs, f) != fs) { fprintf(stderr, "ISO: FST em %x nao lida (arquivo truncado?)\n", fo); return 1; }
+    w32(0x80000034, fst); w32(0x80000038, fst); w32(0x8000003C, fm); w32(0x800000F4, bi2a); fclose(f);
+    fprintf(stderr, "ISO: id %.6s, FST %x bytes em %08x\n", h, fs, fst);
+  }
   fprintf(stderr, "executando f_80003140...\n"); f_80003140(c);
   fprintf(stderr, "retornou do entry point (r3=%08x), bytes no GX FIFO: %ld\n", c.r[3], g_gx); return 0;
 }
