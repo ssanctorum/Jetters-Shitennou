@@ -60,9 +60,11 @@ void mmio_wr(uint32_t a, int sz, uint32_t v) {
     if (!(v & 4) && (old500b & 4)) { g_hw[0x5004] = 0xDC; g_hw[0x5005] = 0xD1; g_hw[0x5006] = 0; g_hw[0x5007] = 0; g_hw[0x5004] |= 0x80; }   // HALT solto = DSP roda o programa de init e avisa 0xDCD10000 (valor suposto, nao conferido)
     g_csr_s &= ~(v & 0xA8); uint32_t nv = v & ~(0x1u | 0xA8u); g_hw[0x500A] = nv >> 8; g_hw[0x500B] = (uint8_t)nv;
   }
-  if (o == 0x5028 && sz == 4) {
+  if ((o == 0x5028 && sz == 4) || (o == 0x502A && sz == 2)) {   // o SDK escreve em meias-palavras: a transferencia parte ao escrever a metade baixa (0x502A)
+    v = g_hw[0x5028] << 24 | g_hw[0x5029] << 16 | g_hw[0x502A] << 8 | g_hw[0x502B];
     uint32_t ram = (g_hw[0x5020] << 24 | g_hw[0x5021] << 16 | g_hw[0x5022] << 8 | g_hw[0x5023]) & 0x03FFFFFF, ar = g_hw[0x5024] << 24 | g_hw[0x5025] << 16 | g_hw[0x5026] << 8 | g_hw[0x5027], n = v & 0x3FFFFFFF;
     if (ram + n <= 0x2000000 && ar + n <= sizeof g_aram) { if (v >> 31) memcpy(g_mem + ram, g_aram + ar, n); else memcpy(g_aram + ar, g_mem + ram, n); g_csr_s |= 0x20; }
+    else if (ar >= sizeof g_aram) g_csr_s |= 0x20;   // ARInit sonda a ARAM alem de 16 MB para achar expansao: no hardware nao grava; conclui sem copiar
     else fprintf(stderr, "[aviso] DMA ARAM fora da faixa: ram %08x ar %08x n %x\n", ram, ar, n);
   }
   // DSP: fim do boot de tarefa do libdsp = mail 0x80F3D001 seguido do vetor de partida; o DSP "parte" e avisa 0xDCD10000 (INIT) com interrupcao (DSPINT 0x80 -> PI bit 6).
